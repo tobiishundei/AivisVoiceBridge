@@ -8,7 +8,7 @@ AivisVoiceBridge の音声出力を OBS 側で選択しやすくするため、
 from audio.audio_engine import AudioEngine
 from audio.factory import create_audio_output
 from core.logger import setup_logger
-from tts.factory import create_tts_engine
+from tts.factory import create_tts_engine_manager
 
 
 AUDIO_TEST_TEXT = (
@@ -33,7 +33,7 @@ async def run_audio_test(config):
         "AivisVoiceBridge audio test started"
     )
 
-    tts = create_tts_engine(
+    tts = create_tts_engine_manager(
         config
     )
 
