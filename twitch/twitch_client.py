@@ -231,4 +231,24 @@ class TwitchClient:
             f"User ID      : {self.user.id}"
         )
 
-        self._save_auth_status()        
+        self._save_auth_status()
+
+    async def send_chat_message(self, message: str):
+        """
+        Twitchチャットへメッセージを送信する。
+        """
+
+        if self.twitch is None or self.user is None:
+            raise RuntimeError(
+                "Twitch client is not connected."
+            )
+
+        await self.twitch.send_chat_message(
+            broadcaster_id=self.user.id,
+            sender_id=self.user.id,
+            message=message,
+        )
+
+        self.logger.info(
+            f"Chat message sent: {message}"
+        )

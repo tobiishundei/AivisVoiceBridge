@@ -15,7 +15,7 @@ from speech.queue import SpeechQueue
 from speech.worker import SpeechWorker
 from tts.factory import create_tts_engine_manager
 from twitch.twitch_client import TwitchClient
-
+from music.music_service import MusicService
 
 class Application:
     """
@@ -48,6 +48,11 @@ class Application:
             self.queue,
             self.dictionary,
             self.policy,
+        )
+
+        self.music = MusicService(
+            self.client,
+            self.logger,
         )
 
     def _create_dictionary(self):
@@ -96,13 +101,14 @@ class Application:
 
         await self.worker.start()
         await self.client.start()
+        await self.music.start()
 
     async def stop(self):
         """
         アプリケーションを停止する。
         """
 
+        await self.music.stop()
         await self.client.stop()
         await self.worker.stop()
-
         self.logger.info("Application stopped")

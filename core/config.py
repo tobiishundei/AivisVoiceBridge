@@ -92,6 +92,7 @@ _SCOPE_MAP = {
     "CHAT_READ": AuthScope.CHAT_READ,
     "CHAT_EDIT": AuthScope.CHAT_EDIT,
     "USER_READ_CHAT": AuthScope.USER_READ_CHAT,
+    "USER_WRITE_CHAT": AuthScope.USER_WRITE_CHAT,
     "USER_BOT": AuthScope.USER_BOT,
     "CHANNEL_BOT": AuthScope.CHANNEL_BOT,
 }
