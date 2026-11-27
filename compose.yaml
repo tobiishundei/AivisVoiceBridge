@@ -1,0 +1,66 @@
+name: aivisvoicebridge
+
+services:
+  aivisspeech-init:
+    image: &aivisspeech-image ghcr.io/aivis-project/aivisspeech-engine:cpu-latest@sha256:d53bf4052ecd86e6bc26b7ce8e6836bd3a16c56d1b9ed09ef47955da367052cd
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        chown 1000:1000 /data
+        echo "AivisSpeech volume initialized."
+    volumes:
+      - aivisspeech-data:/data
+    network_mode: none
+    restart: "no"
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+    security_opt:
+      - no-new-privileges:true
+
+  voicevox-init:
+    image: &voicevox-image voicevox/voicevox_engine:cpu-0.26.2@sha256:5bab72a79a45f2ad899a531200042800e149670d3b2ad7a5a1d66e5671ddfd3b
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        chown 1001:1001 /data
+        echo "VOICEVOX volume initialized."
+    volumes:
+      - voicevox-data:/data
+    network_mode: none
+    restart: "no"
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+    security_opt:
+      - no-new-privileges:true
+
+  aivisspeech:
+    image: *aivisspeech-image
+    depends_on:
+      aivisspeech-init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:10101:10101"
+    volumes:
+      - aivisspeech-data:/home/user/.local/share/AivisSpeech-Engine-Dev
+    restart: unless-stopped
+
+  voicevox:
+    image: *voicevox-image
+    depends_on:
+      voicevox-init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:50021:50021"
+    volumes:
+      - voicevox-data:/home/user/.local/share/voicevox-engine
+    restart: unless-stopped
+
+volumes:
+  aivisspeech-data:
+  voicevox-data:

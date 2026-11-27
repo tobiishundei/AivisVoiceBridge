@@ -33,3 +33,9 @@ dist/
 
 # Native experiments
 native/pipewire/build/
+
+# TTS engine data
+/engine-data/
+
+# Local Docker Compose customization
+/compose.local.yaml

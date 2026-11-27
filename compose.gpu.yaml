@@ -1,0 +1,14 @@
+services:
+  aivisspeech-init:
+    image: &aivisspeech-gpu-image ghcr.io/aivis-project/aivisspeech-engine:nvidia-latest@sha256:d7e31d62fb880812a56e7a6c70955a96b5479c7d271458a9027acc41bf235278
+
+  voicevox-init:
+    image: &voicevox-gpu-image voicevox/voicevox_engine:nvidia-0.26.2@sha256:2d66ba581c2d4373a9b24dde0a7616bbcf988f95c41a670de04a96bbb016848c
+
+  aivisspeech:
+    image: *aivisspeech-gpu-image
+    gpus: all
+
+  voicevox:
+    image: *voicevox-gpu-image
+    gpus: all
