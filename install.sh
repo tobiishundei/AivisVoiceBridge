@@ -157,6 +157,51 @@ else
     echo "This dependency is optional."
 fi
 
+# Check optional Docker support.
+DOCKER_AVAILABLE=false
+COMPOSE_AVAILABLE=false
+DOCKER_ACCESSIBLE=false
+NVIDIA_AVAILABLE=false
+
+echo ""
+echo "Checking optional Docker support..."
+
+if command -v docker >/dev/null 2>&1; then
+    DOCKER_AVAILABLE=true
+    echo "Docker: installed"
+
+    if docker compose version >/dev/null 2>&1; then
+        COMPOSE_AVAILABLE=true
+        docker compose version
+    else
+        echo "Docker Compose: not available"
+    fi
+
+    if docker info >/dev/null 2>&1; then
+        DOCKER_ACCESSIBLE=true
+        echo "Docker daemon: accessible"
+    else
+        echo "Docker daemon: not accessible"
+        echo "Check Docker service and permissions."
+    fi
+else
+    echo "Docker: not installed (optional)"
+fi
+
+echo ""
+echo "Checking optional NVIDIA GPU support..."
+
+if command -v nvidia-smi >/dev/null 2>&1 &&
+    nvidia-smi -L >/dev/null 2>&1
+then
+    NVIDIA_AVAILABLE=true
+    echo "NVIDIA GPU and driver: detected"
+    nvidia-smi -L
+else
+    echo "NVIDIA GPU support: not detected"
+    echo "CPU-based TTS engines can still be used."
+fi
+
 # Prepare configuration
 
 echo ""
@@ -183,6 +228,9 @@ echo "========================================"
 echo " Installation completed successfully!"
 echo "========================================"
 echo ""
+echo "If uv is not found in a new terminal, run:"
+echo "  export PATH=\"\$HOME/.local/bin:\$PATH\""
+echo ""
 
 uv run --locked --managed-python python --version
 
@@ -201,3 +249,57 @@ echo "  http://127.0.0.1:17564"
 echo ""
 echo "Configure Twitch and start your TTS engine"
 echo "before using AivisVoiceBridge."
+
+echo ""
+echo "========================================"
+echo " Optional TTS Engine Setup"
+echo "========================================"
+echo ""
+echo "AivisVoiceBridge requires a running TTS engine."
+echo "Existing AivisSpeech or VOICEVOX engines"
+echo "can be used without Docker."
+echo ""
+
+if [[ "$DOCKER_AVAILABLE" == true &&
+      "$COMPOSE_AVAILABLE" == true &&
+      "$DOCKER_ACCESSIBLE" == true ]]
+then
+    echo "Start CPU-based TTS engines:"
+    echo "  docker compose up -d"
+    echo ""
+
+    if [[ "$NVIDIA_AVAILABLE" == true ]]; then
+        echo "Start NVIDIA GPU-based TTS engines:"
+        echo "  docker compose -f compose.yaml -f compose.gpu.yaml up -d"
+        echo ""
+        echo "GPU mode requires:"
+        echo "  - Compatible NVIDIA GPU and driver"
+        echo "  - NVIDIA Container Toolkit"
+        echo "  - Docker Compose 2.30.0 or later"
+        echo ""
+    else
+        echo "NVIDIA GPU support was not detected."
+        echo "Use the CPU-based TTS engines."
+        echo ""
+    fi
+
+    echo "Stop TTS engines:"
+    echo "  docker compose stop"
+    echo ""
+    echo "Engine data is stored in Docker named volumes."
+    echo "Do not use 'docker compose down -v'"
+    echo "unless you intend to delete engine data."
+else
+    echo "Docker Compose is not currently available for use."
+    echo "You can install or configure Docker separately,"
+    echo "or use an existing TTS engine."
+fi
+
+echo ""
+echo "Default TTS engine URLs:"
+echo "  AivisSpeech: http://127.0.0.1:10101"
+echo "  VOICEVOX:    http://127.0.0.1:50021"
+echo ""
+echo "Docker containers have not been started automatically."
+echo "See README.md for setup instructions."
+echo ""
