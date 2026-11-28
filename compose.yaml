@@ -18,7 +18,7 @@ services:
     cap_add:
       - CHOWN
     security_opt:
-      - no-new-privileges:true
+      - no-new-privileges=true
 
   voicevox-init:
     image: &voicevox-image voicevox/voicevox_engine:cpu-0.26.2@sha256:5bab72a79a45f2ad899a531200042800e149670d3b2ad7a5a1d66e5671ddfd3b
@@ -37,7 +37,7 @@ services:
     cap_add:
       - CHOWN
     security_opt:
-      - no-new-privileges:true
+      - no-new-privileges=true
 
   aivisspeech:
     image: *aivisspeech-image
