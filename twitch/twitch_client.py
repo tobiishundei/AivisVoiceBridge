@@ -9,7 +9,6 @@ from pathlib import Path
 
 from twitchAPI.eventsub.websocket import EventSubWebsocket
 from twitchAPI.helper import first
-from twitchAPI.oauth import UserAuthenticationStorageHelper
 from twitchAPI.twitch import Twitch
 
 from core.config import (
@@ -17,6 +16,7 @@ from core.config import (
     validate_twitch_credentials,
 )
 from twitch.handlers.chat_handler import ChatHandler
+from twitch.token_storage import SecureTokenStorage
 
 import json
 from datetime import datetime, timezone
@@ -118,22 +118,23 @@ class TwitchClient:
 
     async def _authenticate_user(self):
         """
-        ユーザー認証を行い、トークンを保存・再利用できるようにする。
+        ユーザー認証を行い、トークンを安全に保存・再利用する。
 
         トークンなどの機密情報を含む可能性がある例外は、
         安全なエラーメッセージに置き換える。
         """
 
         try:
-            helper = UserAuthenticationStorageHelper(
+            storage = SecureTokenStorage(
                 self.twitch,
                 self.config.scopes,
                 storage_path=Path(
                     self.config.token_file
                 ),
+                logger=self.logger,
             )
 
-            await helper.bind()
+            await storage.bind()
 
         except Exception as error:
             raise TwitchAuthenticationError(

@@ -1,5 +1,4 @@
 import json
-import shutil
 import socket
 from pathlib import Path
 from typing import Any
@@ -9,6 +8,12 @@ from urllib.request import Request as UrlRequest
 from urllib.request import urlopen
 
 from flask import Flask, Response, jsonify, render_template, request
+
+from core.secure_storage import (
+    copy_private_file,
+    protect_private_file,
+    write_private_json,
+)
 
 
 app = Flask(__name__)
@@ -71,9 +76,13 @@ def get_app_version() -> str:
 
 def load_config() -> dict[str, Any]:
     """
+    既存の機密ファイルを保護し、
     settings/config.jsonを読み込む。
     """
-    if not CONFIG_PATH.exists():
+
+    protect_private_file(CONFIG_BACKUP_PATH)
+
+    if not protect_private_file(CONFIG_PATH):
         raise FileNotFoundError(
             "settings/config.json が見つかりません。"
             " config.json.example をコピーして作成してください。"
@@ -86,16 +95,35 @@ def load_config() -> dict[str, Any]:
         ) as file:
             config = json.load(file)
 
-    except json.JSONDecodeError as error:
+    except (
+        json.JSONDecodeError,
+        UnicodeDecodeError,
+    ):
         raise ValueError(
-            "settings/config.json のJSON形式が正しくありません。"
-        ) from error
+            "settings/config.json のJSON形式、"
+            "または文字コードが正しくありません。"
+        ) from None
 
     if not isinstance(config, dict):
         raise ValueError(
             "settings/config.json のルートは"
             "JSONオブジェクトである必要があります。"
         )
+
+    token_path = resolve_project_path(
+        config.get(
+            "token_file",
+            "tokens/user_token.json",
+        )
+    )
+
+    protect_private_file(token_path)
+
+    protect_private_file(
+        token_path.with_name(
+            f"{token_path.name}{TOKEN_BACKUP_SUFFIX}"
+        )
+    )
 
     return config
 
@@ -106,41 +134,24 @@ def save_config(
     """
     設定ファイルを安全に保存する。
 
-    1. 現在のconfig.jsonをバックアップ
-    2. 一時ファイルへ新しい設定を書き込む
-    3. 一時ファイルをconfig.jsonへ置き換える
+    1. 現在のconfig.jsonの権限を保護
+    2. 安全なバックアップを作成
+    3. 新しい設定をアトミックに保存
     """
-    temporary_path = CONFIG_PATH.with_suffix(
-        ".json.tmp"
-    )
 
-    if CONFIG_PATH.exists():
-        shutil.copy2(
+    if protect_private_file(CONFIG_PATH):
+        copy_private_file(
             CONFIG_PATH,
             CONFIG_BACKUP_PATH,
         )
 
-    try:
-        with temporary_path.open(
-            "w",
-            encoding="utf-8",
-        ) as file:
-            json.dump(
-                config,
-                file,
-                ensure_ascii=False,
-                indent=2,
-            )
-
-            file.write("\n")
-
-        temporary_path.replace(CONFIG_PATH)
-
-    except OSError:
-        if temporary_path.exists():
-            temporary_path.unlink()
-
-        raise
+    write_private_json(
+        CONFIG_PATH,
+        config,
+        ensure_ascii=False,
+        indent=2,
+        trailing_newline=True,
+    )
 
 def resolve_project_path(
     configured_path: Any,
@@ -1626,7 +1637,7 @@ def render_index(
 @app.post("/prepare-twitch-reauth")
 def prepare_twitch_reauth():
     """
-    現在のTwitchトークンをバックアップし、
+    現在のTwitchトークンを安全にバックアップし、
     次回起動時に再認証される状態へ戻す。
     """
     try:
@@ -1648,7 +1659,7 @@ def prepare_twitch_reauth():
             f"{token_path}{TOKEN_BACKUP_SUFFIX}"
         )
 
-        if not token_path.exists():
+        if not protect_private_file(token_path):
             return render_index(
                 save_result={
                     "success": False,
@@ -1661,13 +1672,7 @@ def prepare_twitch_reauth():
                 }
             )
 
-        token_path.parent.mkdir(
-            parents=True,
-            exist_ok=True,
-        )
-
-        if backup_path.exists():
-            backup_path.unlink()
+        protect_private_file(backup_path)
 
         token_path.replace(
             backup_path
@@ -1698,8 +1703,10 @@ def prepare_twitch_reauth():
             save_result={
                 "success": False,
                 "message": (
-                    "Twitch再認証の準備に"
-                    f"失敗しました。 {error}"
+                    "Twitch再認証の準備に失敗しました。"
+                    " ファイルの状態とアクセス権限を"
+                    "確認してください。"
+                    f" ({type(error).__name__})"
                 ),
             }
         )

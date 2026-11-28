@@ -12,6 +12,7 @@ from pathlib import Path
 from twitchAPI.type import AuthScope
 
 from models.voice_profile import VoiceProfile
+from core.secure_storage import protect_private_file
 
 
 CONFIG_PATH = Path("settings") / "config.json"
@@ -100,10 +101,29 @@ _SCOPE_MAP = {
 
 def load_config() -> Config:
     """
-    config.json を読み込み、Config オブジェクトを返す。
+    既存の機密ファイルを保護し、
+    config.json から Config オブジェクトを生成する。
     """
 
+    protect_private_file(CONFIG_PATH)
+
+    protect_private_file(
+        CONFIG_PATH.with_name(
+            f"{CONFIG_PATH.name}.backup"
+        )
+    )
+
     data = _load_json(CONFIG_PATH)
+
+    token_path = Path(data["token_file"])
+
+    protect_private_file(token_path)
+
+    protect_private_file(
+        token_path.with_name(
+            f"{token_path.name}.reauth-backup"
+        )
+    )
 
     return Config(
         client_id=data.get("client_id", ""),
@@ -172,8 +192,22 @@ def _load_json(path: Path) -> dict:
     JSONファイルを読み込む。
     """
 
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
+    try:
+        with open(
+            path,
+            "r",
+            encoding="utf-8",
+        ) as f:
+            return json.load(f)
+
+    except (
+        json.JSONDecodeError,
+        UnicodeDecodeError,
+    ):
+        raise ValueError(
+            "設定ファイルのJSON形式、"
+            "または文字コードが正しくありません。"
+        ) from None
 
 
 def _load_scopes(data: dict) -> list[AuthScope]:
