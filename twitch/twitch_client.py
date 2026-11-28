@@ -12,7 +12,10 @@ from twitchAPI.helper import first
 from twitchAPI.oauth import UserAuthenticationStorageHelper
 from twitchAPI.twitch import Twitch
 
-from core.config import Config
+from core.config import (
+    Config,
+    validate_twitch_credentials,
+)
 from twitch.handlers.chat_handler import ChatHandler
 
 import json
@@ -21,6 +24,13 @@ from datetime import datetime, timezone
 
 TOKEN_DIR = Path("tokens")
 AUTH_STATUS_PATH = TOKEN_DIR / "auth_status.json"
+
+
+class TwitchAuthenticationError(RuntimeError):
+    """
+    Twitch認証に失敗した場合の安全な例外。
+    """
+    pass
 
 
 class TwitchClient:
@@ -55,6 +65,8 @@ class TwitchClient:
         Twitchへ接続し、チャットメッセージ購読を開始する。
         """
 
+        validate_twitch_credentials(self.config)
+
         self.logger.info(
             "Connecting to Twitch..."
         )
@@ -85,27 +97,51 @@ class TwitchClient:
     async def _connect_twitch(self):
         """
         Twitch API クライアントを作成する。
+
+        認証情報を含む可能性がある例外は、
+        安全なエラーメッセージに置き換える。
         """
 
-        self.twitch = await Twitch(
-            self.config.client_id,
-            self.config.client_secret,
-        )
+        try:
+            self.twitch = await Twitch(
+                self.config.client_id,
+                self.config.client_secret,
+            )
+
+        except Exception as error:
+            raise TwitchAuthenticationError(
+                "Twitch APIへの接続またはアプリ認証に失敗しました。"
+                " settings/config.json のclient_idとclient_secret、"
+                " およびネットワーク接続を確認してください。"
+                f" ({type(error).__name__})"
+            ) from None
 
     async def _authenticate_user(self):
         """
         ユーザー認証を行い、トークンを保存・再利用できるようにする。
+
+        トークンなどの機密情報を含む可能性がある例外は、
+        安全なエラーメッセージに置き換える。
         """
 
-        helper = UserAuthenticationStorageHelper(
-            self.twitch,
-            self.config.scopes,
-            storage_path=Path(
-                self.config.token_file
-            ),
-        )
+        try:
+            helper = UserAuthenticationStorageHelper(
+                self.twitch,
+                self.config.scopes,
+                storage_path=Path(
+                    self.config.token_file
+                ),
+            )
 
-        await helper.bind()
+            await helper.bind()
+
+        except Exception as error:
+            raise TwitchAuthenticationError(
+                "Twitchユーザー認証に失敗しました。"
+                " Twitch認証設定、トークンファイルの権限、"
+                " およびネットワーク接続を確認してください。"
+                f" ({type(error).__name__})"
+            ) from None
 
     async def _load_current_user(self):
         """

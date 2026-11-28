@@ -106,8 +106,8 @@ def load_config() -> Config:
     data = _load_json(CONFIG_PATH)
 
     return Config(
-        client_id=data["client_id"],
-        client_secret=data["client_secret"],
+        client_id=data.get("client_id", ""),
+        client_secret=data.get("client_secret", ""),
         channel=data["channel"],
         redirect_uri=data["redirect_uri"],
         token_file=data["token_file"],
@@ -121,6 +121,51 @@ def load_config() -> Config:
         voice_profiles=_load_voice_profiles(data),
     )
 
+class TwitchConfigurationError(ValueError):
+    """
+    Twitch認証設定が正しくない場合の例外。
+    """
+    pass
+
+
+def validate_twitch_credentials(config: Config) -> None:
+    """
+    Twitch認証に必要な設定を事前検証する。
+
+    認証情報そのものはエラーメッセージに含めない。
+    """
+
+    invalid_fields = []
+
+    credentials = (
+        (
+            "client_id",
+            config.client_id,
+            "YOUR_TWITCH_CLIENT_ID",
+        ),
+        (
+            "client_secret",
+            config.client_secret,
+            "YOUR_TWITCH_CLIENT_SECRET",
+        ),
+    )
+
+    for name, value, placeholder in credentials:
+        if (
+            not isinstance(value, str)
+            or not value.strip()
+            or value.strip() == placeholder
+            or value != value.strip()
+        ):
+            invalid_fields.append(name)
+
+    if invalid_fields:
+        fields = ", ".join(invalid_fields)
+
+        raise TwitchConfigurationError(
+            f"Twitch認証情報が未設定、または不正です: {fields}。"
+            " settings/config.json に正しい値を設定してください。"
+        )
 
 def _load_json(path: Path) -> dict:
     """

@@ -7,10 +7,16 @@ AivisVoiceBridge のエントリーポイント。
 
 import argparse
 import asyncio
+import sys
 
 from commands.audio_test import run_audio_test
 from core.application import Application
-from core.config import load_config
+from core.config import (
+    TwitchConfigurationError,
+    load_config,
+    validate_twitch_credentials,
+)
+from twitch.twitch_client import TwitchAuthenticationError
 
 
 def parse_args():
@@ -60,12 +66,24 @@ async def async_main():
         await run_audio_test(config)
         return
 
+    validate_twitch_credentials(config)
+
     await run_application(config)
 
 
 if __name__ == "__main__":
     try:
         asyncio.run(async_main())
+
+    except (
+        TwitchConfigurationError,
+        TwitchAuthenticationError,
+    ) as error:
+        print(
+            f"ERROR: {error}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
     except KeyboardInterrupt:
         pass
