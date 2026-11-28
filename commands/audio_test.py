@@ -1,8 +1,8 @@
 """
-OBS 初回設定用の音声テストコマンド。
+音声合成エンジンと音声出力の動作確認用コマンド。
 
-AivisVoiceBridge の音声出力を OBS 側で選択しやすくするため、
-通常のコメント読み上げより長めのテスト音声を再生する。
+通常ユーザーの音声プロファイルを使用して、
+Twitchに接続せずにテスト音声を再生する。
 """
 
 from audio.audio_engine import AudioEngine
@@ -13,10 +13,8 @@ from tts.factory import create_tts_engine_manager
 
 AUDIO_TEST_TEXT = (
     "AivisVoiceBridgeの音声出力テストです。"
-    "OBS Studioのアプリケーション音声キャプチャで、"
-    "AivisVoiceBridge Audio Outputを選択してください。"
-    "この音声は初回設定のために少し長めに再生されています。"
-    "OBS Studioの音声メーターが反応していれば、設定は成功です。"
+    "音声が正常に再生されているか確認してください。"
+    "音量、話速、音高は設定画面から調整できます。"
 )
 
 
