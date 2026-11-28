@@ -59,6 +59,8 @@ if ! command -v uv >/dev/null 2>&1; then
                 echo "Error: curl is required."
                 echo "On Ubuntu/Debian:"
                 echo "  sudo apt install curl"
+                echo "On Fedora:"
+                echo "  sudo dnf install curl"
                 exit 1
             fi
 
@@ -125,6 +127,8 @@ then
     echo "Error: PortAudio initialization failed."
     echo "On Ubuntu/Debian, try:"
     echo "  sudo apt install libportaudio2"
+    echo "On Fedora, try:"
+    echo "  sudo dnf install portaudio"
     echo ""
     echo "Then run ./install.sh again."
     exit 1
@@ -153,6 +157,8 @@ else
     echo ""
     echo "On Ubuntu/Debian:"
     echo "  sudo apt install playerctl"
+    echo "On Fedora:"
+    echo "  sudo dnf install playerctl"
     echo ""
     echo "This dependency is optional."
 fi
