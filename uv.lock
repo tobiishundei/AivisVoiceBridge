@@ -100,7 +100,7 @@ requires-dist = [
     { name = "flask", specifier = ">=3.1.0,<4.0.0" },
     { name = "numpy", specifier = ">=2.0.0" },
     { name = "sounddevice", specifier = ">=0.5.5" },
-    { name = "twitchapi", specifier = ">=4.5.0" },
+    { name = "twitchapi", specifier = "==4.5.0" },
 ]
 
 [[package]]
