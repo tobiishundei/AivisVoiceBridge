@@ -1,4 +1,5 @@
 import json
+import asyncio
 import hmac
 import secrets
 import shlex
@@ -16,7 +17,8 @@ from flask import Flask, Response, jsonify, render_template, request
 from werkzeug.serving import WSGIRequestHandler, make_server
 
 from core.config import public_client_id, TwitchConfigurationError
-from music.music_monitor import discover_players, get_music_metadata, format_music_message, selected_music_player, valid_player_name, music_posting_enabled
+from music.music_monitor import discover_players, get_music_metadata, format_music_message, selected_music_player, valid_player_name, music_posting_enabled, music_overlay_enabled, music_artwork_enabled, music_online_artwork_enabled
+from music.artwork import artwork_kind, load_artwork
 from webui.public_control import PublicControl, ControlError
 from services.comment_overlay import OverlaySettings, load_overlay_settings, RANGES, CHOICES
 from webui.instance import HOST, PORT, URL, WEB_LOCK, InstanceLease, InstanceBusy, identity
@@ -1428,6 +1430,9 @@ def render_index(
             save_result=save_result,
             music_player=selected_music_player(config),
             music_enabled=music_posting_enabled(config),
+            music_obs_enabled=music_overlay_enabled(config),
+            music_artwork_enabled=music_artwork_enabled(config),
+            music_online_artwork=music_online_artwork_enabled(config),
             obs_settings=load_overlay_settings(config).to_dict(),
             obs_defaults=OverlaySettings().to_dict(),
             voice_profiles=voice_profiles,
@@ -1552,7 +1557,7 @@ def obs_comments():
                         content_type="text/html; charset=utf-8")
     response.headers["Content-Security-Policy"] = (
         f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; "
-        "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+        "connect-src 'self'; img-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     )
     return response
 
@@ -1563,6 +1568,16 @@ def obs_comment_data():
     if not hmac.compare_digest(request.headers.get("X-AVB-Overlay", "").encode(), OVERLAY_CSRF.encode()):
         return jsonify(message="Forbidden"), 403
     return jsonify(control.overlay.snapshot())
+
+
+@app.get("/api/obs/art/<art_id>")
+def obs_artwork(art_id):
+    if not hmac.compare_digest(request.headers.get("X-AVB-Overlay", "").encode(), OVERLAY_CSRF.encode()):
+        return jsonify(message="Forbidden"), 403
+    if len(art_id) != 32 or any(c not in "0123456789abcdef" for c in art_id):
+        return "", 404
+    image = control.overlay.artwork(art_id)
+    return Response(image.data, content_type=image.mime) if image is not None else ("", 404)
 
 
 @app.post("/api/obs/clear")
@@ -2272,14 +2287,34 @@ def music_preview():
     music = get_music_metadata(player)
     if music is None:
         return jsonify(available=False, message="選択したプレイヤーの楽曲情報を取得できません。再生状態を確認してください。")
-    return jsonify(available=True, music=music, preview=format_music_message(music))
+    # Never expose the MPRIS artwork URI in Web UI or OBS responses.
+    visible = {k:music[k] for k in ("player","status","artist","title","album")}
+    return jsonify(available=True, music=visible, preview=format_music_message(music),
+                   artwork=artwork_kind(music.get("art_url", "")))
+
+
+@app.post("/api/music/artwork-preview")
+def music_artwork_preview():
+    if not control_request_valid():
+        return jsonify(message="Forbidden"), 403
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or not valid_player_name(body.get("player")):
+        return "", 400
+    music = get_music_metadata(body["player"])
+    if music is None:
+        return "", 404
+    image = asyncio.run(load_artwork(music.get("art_url", ""), allow_online=body.get("online") is True))
+    return Response(image.data, content_type=image.mime) if image is not None else ("", 404)
 
 
 @app.post("/save-music-settings")
 def save_music_settings():
     player = request.form.get("music_player", "")
     enabled = request.form.get("music_enabled") == "on"
-    if (player and not valid_player_name(player)) or (enabled and not player):
+    obs_enabled = request.form.get("music_obs_enabled") == "on"
+    art_enabled = request.form.get("music_artwork_enabled") == "on"
+    online_art = art_enabled and request.form.get("music_online_artwork") == "on"
+    if (player and not valid_player_name(player)) or ((enabled or obs_enabled or art_enabled) and not player):
         return render_index(save_result={"success": False, "message": "プレイヤーの指定が正しくありません。"})
     try:
         config = load_config()
@@ -2289,6 +2324,9 @@ def save_music_settings():
             config["music"] = music
         music["player"] = player
         music["enabled"] = enabled
+        music["obs_enabled"] = obs_enabled
+        music["artwork_enabled"] = art_enabled
+        music["online_artwork"] = online_art
         save_config(config)
         return render_index(save_result={"success": True, "message": "楽曲設定を保存しました。読み上げ開始時に反映されます。"})
     except (FileNotFoundError, ValueError, OSError):

@@ -81,6 +81,7 @@ class PublicControl:
         self._deadline = 0
         self._receiving = False
         self._music_state = None
+        self._music_overlay_state = None
         self._music_permission = None
         self._audio_backend = None
         self._login = None
@@ -95,6 +96,7 @@ class PublicControl:
             view = dict(phase=phase, message=self._message, receiving=self._receiving,
                         login_live=self._login, code=self._code if remaining else None,
                         music_state=self._music_state, music_permission=self._music_permission,
+                        music_overlay_state=self._music_overlay_state,
                         seconds=remaining if self._code else 0, fenced=self._fenced)
             owner = self._lease is not None
         overlay = self.overlay.snapshot()
@@ -159,7 +161,7 @@ class PublicControl:
             self._code = None
             self._login = None
             self._receiving = False
-            self._music_state = self._music_permission = None
+            self._music_state = self._music_permission = self._music_overlay_state = None
             self._thread = threading.Thread(target=self._run, args=(action,), name="AVB-WebControl")
             try:
                 self._thread.start()
@@ -261,11 +263,13 @@ class PublicControl:
                     status = client._manager.get_status()
                     music_permission = client.music_permission()
                     music_state = application.music.state if application.music is not None else "disabled"
+                    music_overlay_state = application.music.overlay_state if application.music is not None else "disabled"
                     with self._lock:
                         self._receiving = bool(live)
                         self._login = status.login
                         self._music_permission = music_permission
                         self._music_state = music_state
+                        self._music_overlay_state = music_overlay_state
                     await asyncio.wait({task}, timeout=0.5)
                 await task
             finally:
@@ -301,7 +305,7 @@ class PublicControl:
                 self._task = None
                 self._code = None
                 self._receiving = False
-                self._music_permission = self._music_state = None
+                self._music_permission = self._music_state = self._music_overlay_state = None
                 self._audio_backend = None
                 self._login = None
                 self._phase = "stopping"

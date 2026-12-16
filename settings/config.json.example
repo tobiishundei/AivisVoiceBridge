@@ -2,7 +2,10 @@
   "game_dictionary": "minecraft",
   "music": {
     "player": "",
-    "enabled": false
+    "enabled": false,
+    "obs_enabled": false,
+    "artwork_enabled": false,
+    "online_artwork": false
   },
   "obs_overlay": {
     "max_comments": 6,

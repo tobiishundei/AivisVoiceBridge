@@ -29,3 +29,14 @@
 .avb-obs .obs-name {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;color:var(--obs-name)}
 .avb-obs .obs-playing {margin-left:auto;white-space:nowrap;color:var(--obs-active-label);font-size:calc(var(--obs-font) * .62)}
 .avb-obs .obs-message {font-size:var(--obs-font);line-height:1.35;overflow-wrap:anywhere;white-space:pre-wrap;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+
+.avb-obs .obs-music {border-left-color:#d8b4fe}
+.avb-obs .obs-music-label {font-size:calc(var(--obs-font) * .7);color:#d8b4fe;font-weight:700;margin-bottom:4px}
+.avb-obs[data-theme="light"] .obs-music {border-left-color:#7e22ce}
+.avb-obs[data-theme="light"] .obs-music-label {color:#7e22ce}
+.avb-obs .obs-music-title {font-weight:650}
+.avb-obs .obs-music-detail {font-size:calc(var(--obs-font) * .8);line-height:1.35;opacity:.85;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+
+.avb-obs .obs-music-body {display:flex;gap:10px;align-items:center}
+.avb-obs .obs-music-art {width:clamp(48px,calc(var(--obs-font) * 3.5),112px);aspect-ratio:1;object-fit:cover;border-radius:5px;flex-shrink:0}
+.avb-obs .obs-music-text {min-width:0;flex:1}

@@ -28,6 +28,9 @@ TRACK_FORMAT = (
 )
 
 
+TRACK_FORMAT_WITH_ART = TRACK_FORMAT.replace("</track>", "<art>{{markup_escape(mpris:artUrl)}}</art></track>")
+
+
 def valid_player_name(value):
     return (
         isinstance(value, str)
@@ -45,6 +48,21 @@ def selected_music_player(config):
 def music_posting_enabled(config):
     settings = config.get("music")
     return isinstance(settings, dict) and settings.get("enabled") is True
+
+
+def music_overlay_enabled(config):
+    settings = config.get("music")
+    return isinstance(settings, dict) and settings.get("obs_enabled") is True
+
+
+def music_artwork_enabled(config):
+    settings = config.get("music")
+    return isinstance(settings, dict) and settings.get("artwork_enabled") is True
+
+
+def music_online_artwork_enabled(config):
+    settings = config.get("music")
+    return music_artwork_enabled(config) and settings.get("online_artwork") is True
 
 
 def is_automatic_music_message(event, own_user_id):
@@ -101,7 +119,11 @@ def get_music_metadata(player):
     if not valid_player_name(player):
         return None
     try:
-        result = _run("--player", player, "metadata", "--format", TRACK_FORMAT)
+        result = _run("--player", player, "metadata", "--format", TRACK_FORMAT_WITH_ART)
+        if result.returncode:
+            # Some players/playerctl versions omit the optional art expression.
+            # Preserve existing metadata rather than making artwork mandatory.
+            result = _run("--player", player, "metadata", "--format", TRACK_FORMAT)
         if result.returncode or len(result.stdout) > 65536:
             return None
         xml = ElementTree.fromstring(result.stdout.strip())
@@ -113,12 +135,14 @@ def get_music_metadata(player):
         title = _clean(xml.findtext("title", ""))
         if not title:
             return None
+        art_url = xml.findtext("art", "")
         return {
             "player": player,
             "status": status,
             "artist": _clean(xml.findtext("artist", ""))[:500],
             "title": title[:500],
             "album": _clean(xml.findtext("album", ""))[:500],
+            "art_url": art_url if len(art_url) <= 4096 else "",
         }
     except (OSError, subprocess.TimeoutExpired, ElementTree.ParseError, ValueError):
         return None

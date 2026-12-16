@@ -20,12 +20,43 @@ html,body {margin:0;width:100%;height:100%;overflow:hidden;background:transparen
     const container = document.getElementById("comments");
     {% include "_obs_card_script.html" %}
     let previous = "", latest = {running:false};
+    const images = new Map();
+    function imageSource(row) {
+        return images.get(row.art_id)?.url || null;
+    }
+    function syncImages(state) {
+        const ids = new Set((state.running && Array.isArray(state.comments) ? state.comments : [])
+            .map(row => row.art_id).filter(id => typeof id === "string" && /^[a-f0-9]{32}$/.test(id)));
+        for (const [id, entry] of images) {
+            if (!ids.has(id)) {
+                if (entry.url) URL.revokeObjectURL(entry.url);
+                if (entry.abort) entry.abort.abort();
+                images.delete(id);
+            }
+        }
+        for (const id of ids) {
+            if (images.has(id)) continue;
+            const abort = new AbortController(), entry = {url:null,abort};
+            images.set(id,entry);
+            const timeout = setTimeout(() => abort.abort(),4000);
+            fetch("/api/obs/art/" + id, {headers:{"X-AVB-Overlay":key},cache:"no-store",signal:abort.signal})
+                .then(async response => {
+                    if (!response.ok) return;
+                    const blob = await response.blob();
+                    if (images.get(id) !== entry) return;
+                    entry.url = URL.createObjectURL(blob);
+                    render(latest,true);
+                }).catch(() => {}).finally(() => clearTimeout(timeout));
+        }
+    }
+    window.addEventListener("pagehide", () => syncImages({running:false}));
     function render(state, force = false) {
         const value = JSON.stringify(state);
         if (!force && value === previous) return;
         previous = value;
         latest = state;
-        renderObsCards(container, state, state.settings || {});
+        syncImages(state);
+        renderObsCards(container, state, state.settings || {}, imageSource);
     }
     window.addEventListener("resize", () => render(latest, true));
     async function poll() {

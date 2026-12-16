@@ -445,6 +445,12 @@
                         posted:"楽曲情報を投稿しました", failed:"直前の投稿・取得を確認できません（同じ曲は再送しません）"};
                     musicStatus.textContent = labels[s.music_state] || "読み上げ開始後に確認";
                 }
+                const musicOverlayStatus = document.getElementById("music-overlay-status");
+                if (musicOverlayStatus) {
+                    const labels = {disabled:"無効", waiting:"選択したプレイヤーの再生待ち",
+                        monitoring:"曲切り替えを監視中", failed:"楽曲情報を取得できません"};
+                    musicOverlayStatus.textContent = "OBS表示：" + (labels[s.music_overlay_state] || "読み上げ開始後に確認");
+                }
                 $("start").disabled = posting || !idle || !configured || !configLoaded || !s.saved || s.storage_error;
                 $("disconnect").disabled = posting || !idle || !s.saved || s.storage_error;
                 $("stop").textContent = s.phase === "authorizing" ? "認証をキャンセル" : "停止";
@@ -1094,11 +1100,20 @@
                     </div>
                     <div class="button-row">
                         <label class="checkbox-label"><input type="checkbox" name="music_enabled" id="music-enabled" {% if music_enabled %}checked{% endif %}> 曲切り替え時にTwitchへ自動投稿する</label>
+                        <label class="checkbox-label"><input type="checkbox" name="music_obs_enabled" id="music-obs-enabled" {% if music_obs_enabled %}checked{% endif %}> 曲切り替え時にOBSコメント欄へ表示する</label>
+                    </div>
+                    <div class="form-group" style="margin-top:14px">
+                        <label class="checkbox-label"><input type="checkbox" name="music_artwork_enabled" id="music-art-enabled" {% if music_artwork_enabled %}checked{% endif %}> OBSにアルバムアートを表示する</label>
+                        <label class="checkbox-label" style="margin-top:8px"><input type="checkbox" name="music_online_artwork" id="music-art-online" {% if music_online_artwork %}checked{% endif %}> オンライン画像（HTTPS）の取得も許可する</label>
+                        <p class="form-help">オンライン取得は外部通信を伴います。初期状態では無効。画像が取得できない場合は文字のみ表示します。</p>
+                    </div>
+                    <div class="button-row">
                         <button type="submit" class="button button-save" id="music-save">楽曲設定を保存</button>
                     </div>
                 </form>
-                <p class="form-help">ホームの「楽曲投稿権限付きで認証」が必要です。設定変更は次回の読み上げ開始時に反映されます。</p>
+                <p class="form-help">Twitchへ自動投稿する場合のみ、ホームの「楽曲投稿権限付きで認証」が必要です。設定変更は次回の読み上げ開始時に反映されます。</p>
                 <p class="status" id="music-runtime-status" role="status">読み上げ開始後に確認</p>
+                <p class="status" id="music-overlay-status" role="status">OBS表示：読み上げ開始後に確認</p>
                 <p class="notice">Twitchのシェアチャットを利用している場合、投稿は共有先にも表示されます。</p>
                 <p class="notice" id="music-install" hidden>Ubuntu: <span class="code-value">sudo apt install playerctl</span> ／ Fedora: <span class="code-value">sudo dnf install playerctl</span></p>
             </section>
@@ -1113,12 +1128,18 @@
                     <div class="settings-row"><dt>アーティスト</dt><dd id="music-artist"></dd></div>
                     <div class="settings-row"><dt>曲名</dt><dd id="music-title"></dd></div>
                     <div class="settings-row"><dt>アルバム</dt><dd id="music-album"></dd></div>
+                    <div class="settings-row"><dt>アルバムアート</dt><dd id="music-art-kind">未確認</dd></div>
                 </dl>
+                <div class="button-row">
+                    <button type="button" class="button button-secondary" id="music-art-preview" disabled>画像を確認</button>
+                    <span id="music-art-status" role="status" class="form-help"></span>
+                </div>
+                <img id="music-art-image" alt="取得したアルバムアート" hidden style="width:112px;height:112px;object-fit:cover;border-radius:8px;margin-top:8px">
                 <div id="music-post-preview" class="selection-result" hidden style="display:block">
                     <p class="form-label" style="margin-bottom:6px">投稿文（プレビュー）</p>
                     <p id="music-post-text" style="white-space:pre-wrap"></p>
                 </div>
-                <p class="notice">楽曲情報は文字投稿専用です。起動時の再生曲・一時停止・同じ曲の再開では投稿せず、曲切り替え時（投稿間隔は最短10秒）に投稿します。自身の「🎵 Now Playing: 」から始まるコメントは読み上げ対象外です。</p>
+                <p class="notice">Twitchへの楽曲投稿は文字専用です。起動時の再生曲・一時停止・同じ曲の再開では投稿せず、曲切り替え時（投稿間隔は最短10秒）に投稿します。自身の「🎵 Now Playing: 」から始まるコメントは読み上げ対象外です。</p>
             </section>
         </div>
         <div id="panel-obs" class="panel" data-panel="obs" aria-label="OBSコメント表示">
@@ -1202,7 +1223,7 @@
             const sample = {running:true,active_id:"b",comments:[
                 {id:"a",name:"視聴者A",color:"#a5b4fc",text:"こんばんは！"},
                 {id:"b",name:"視聴者B",color:"#5eead4",text:"今日もゆっくり聴いています。"},
-                {id:"c",name:"視聴者C",color:"#fbbf24",text:"いい曲ですね！"}
+                {id:"c",kind:"music",title:"Midnight Session",artist:"Sample Quartet",album:"After Hours"}
             ]};
             function preview() {
                 const fields = form.elements;
@@ -1560,6 +1581,56 @@
             const previewBox = document.getElementById("music-post-preview");
             const installHint = document.getElementById("music-install");
             let initialized = false, revision = 0, loading = false;
+            const artEnabled = document.getElementById("music-art-enabled");
+            const artOnline = document.getElementById("music-art-online");
+            const artButton = document.getElementById("music-art-preview");
+            const artStatus = document.getElementById("music-art-status");
+            const artImage = document.getElementById("music-art-image");
+            let artUrl = null, artKind = "", artRevision = 0;
+            function resetArt() {
+                ++artRevision;
+                if (artUrl) URL.revokeObjectURL(artUrl);
+                artUrl = null;
+                artImage.hidden = true;
+                artImage.removeAttribute("src");
+                artStatus.textContent = "";
+                artButton.disabled = true;
+            }
+            function artControls() {
+                artOnline.disabled = !artEnabled.checked;
+                if (!artEnabled.checked) artOnline.checked = false;
+                resetArt();
+                artButton.disabled = !player.value || !(artKind === "local" || (artKind === "online" && artOnline.checked));
+            }
+            artEnabled.addEventListener("change",artControls);
+            artOnline.addEventListener("change",artControls);
+            artControls();
+            artButton.onclick = async () => {
+                resetArt();
+                const current = artRevision;
+                artStatus.textContent = "画像を取得中…";
+                try {
+                    const response = await fetch("/api/music/artwork-preview",{
+                        method:"POST",headers:{"X-AVB-CSRF":csrf,"Content-Type":"application/json"},
+                        body:JSON.stringify({player:player.value,online:artOnline.checked})
+                    });
+                    if (!response.ok) throw new Error();
+                    const blob = await response.blob();
+                    if (current !== artRevision) return;
+                    artUrl = URL.createObjectURL(blob);
+                    artImage.src = artUrl;
+                    artImage.hidden = false;
+                    artStatus.textContent = "画像を取得しました。";
+                } catch (_) {
+                    if (current === artRevision) artStatus.textContent = "画像を取得できません。文字のみ表示されます。";
+                } finally {
+                    if (current === artRevision) artButton.disabled = false;
+                }
+            };
+            artImage.onerror = () => {
+                artImage.hidden = true;
+                artStatus.textContent = "画像を表示できません。文字のみ表示されます。";
+            };
             const headers = {"X-AVB-CSRF": csrf};
             function option(value, label) {
                 const node = document.createElement("option");
@@ -1570,6 +1641,8 @@
             function resetPreview(message, failed = false) {
                 metadata.hidden = true;
                 previewBox.hidden = true;
+                artKind = "";
+                resetArt();
                 document.getElementById("music-post-text").textContent = "";
                 previewStatus.className = "status" + (failed ? " status-error" : "");
                 previewStatus.textContent = message;
@@ -1591,6 +1664,10 @@
                         return;
                     }
                     const music = result.music;
+                    artKind = result.artwork || "";
+                    document.getElementById("music-art-kind").textContent =
+                        ({local:"ローカル画像",online:"オンライン画像（許可が必要）"})[artKind] || "画像情報なし・非対応";
+                    artControls();
                     const labels = {Playing:"再生中", Paused:"一時停止", Stopped:"停止中"};
                     previewStatus.className = "status status-success";
                     previewStatus.textContent = "楽曲情報を取得しました。";

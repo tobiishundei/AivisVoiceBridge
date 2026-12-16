@@ -6,6 +6,8 @@ import threading
 import time
 import uuid
 
+from music.artwork import Artwork
+
 MAX_COMMENTS = 6
 LIFETIME = 120
 HISTORY_LIMIT = 12
@@ -106,6 +108,46 @@ class CommentOverlay:
             message.display_text = message.text
             self._recent.append((time.monotonic(), self._record(message)))
 
+    def observe_music(self, music):
+        # Only display fields; never store player names, media paths or URLs.
+        with self._lock:
+            if not self._running:
+                return
+            title = music.get("title", "")
+            if not isinstance(title, str) or not title:
+                return
+            fields = {name: (music[name][:500] if isinstance(music.get(name), str) else "")
+                      for name in ("title", "artist", "album")}
+            row_id = self._epoch + "-" + uuid.uuid4().hex
+            self._recent.append((time.monotonic(), dict(
+                id=row_id, kind="music", **fields)))
+            return row_id
+
+    def _expire_locked(self, now):
+        if self._settings.duration:
+            while self._recent and now - self._recent[0][0] >= self._settings.duration:
+                self._recent.popleft()
+
+    def attach_artwork(self, row_id, image):
+        if not isinstance(image, Artwork):
+            return
+        with self._lock:
+            self._expire_locked(time.monotonic())
+            for _, row in self._recent:
+                if row["id"] == row_id and row.get("kind") == "music":
+                    row["_artwork"] = image
+                    row["art_id"] = uuid.uuid4().hex
+                    return
+
+    def artwork(self, art_id):
+        with self._lock:
+            self._expire_locked(time.monotonic())
+            if self._running:
+                for _, row in self._recent:
+                    if row.get("art_id") == art_id:
+                        return row.get("_artwork")
+            return None
+
     def playing(self, message):
         with self._lock:
             if (self._running and self._sync and message.display_id
@@ -121,10 +163,9 @@ class CommentOverlay:
         with self._lock:
             settings = self._settings
             now = time.monotonic()
-            if settings.duration:
-                while self._recent and now - self._recent[0][0] >= settings.duration:
-                    self._recent.popleft()
-            rows = [row.copy() for _,row in list(self._recent)[-settings.max_comments:]]
+            self._expire_locked(now)
+            rows = [{k:v for k,v in row.items() if k != "_artwork"}
+                    for _,row in list(self._recent)[-settings.max_comments:]]
             active = self._active
             if active is not None and not any(row["id"] == active["id"] for row in rows):
                 keep = settings.max_comments - 1

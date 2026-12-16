@@ -1,4 +1,4 @@
-function renderObsCards(container, state, settings) {
+function renderObsCards(container, state, settings, imageSource = () => null) {
     const bounded = (value, low, high, fallback) => Number.isInteger(value) && value >= low && value <= high ? value : fallback;
     const count = bounded(settings.max_comments,1,12,6);
     const alpha = bounded(settings.opacity,0,100,90) / 100;
@@ -18,8 +18,40 @@ function renderObsCards(container, state, settings) {
     }
     const fragment = document.createDocumentFragment();
     for (const row of visible) {
-        const playing = row.id === state.active_id;
         const card = document.createElement("article");
+        if (row.kind === "music") {
+            card.className = "obs-card obs-music";
+            const label = document.createElement("div");
+            label.className = "obs-music-label";
+            label.textContent = "♪ Now Playing";
+            const title = document.createElement("div");
+            title.className = "obs-message obs-music-title";
+            title.textContent = row.title;
+            const detail = document.createElement("div");
+            detail.className = "obs-music-detail";
+            detail.textContent = [row.artist,row.album].filter(Boolean).join(" — ");
+            card.append(label);
+            const body = document.createElement("div");
+            body.className = "obs-music-body";
+            const src = imageSource(row);
+            if (src) {
+                const img = document.createElement("img");
+                img.className = "obs-music-art";
+                img.alt = "";
+                img.src = src;
+                img.onerror = () => img.remove();
+                body.append(img);
+            }
+            const text = document.createElement("div");
+            text.className = "obs-music-text";
+            text.append(title);
+            if (detail.textContent) text.append(detail);
+            body.append(text);
+            card.append(body);
+            fragment.append(card);
+            continue;
+        }
+        const playing = row.id === state.active_id;
         card.className = "obs-card" + (playing ? " active" : "");
         const head = document.createElement("div");
         head.className = "obs-card-head";

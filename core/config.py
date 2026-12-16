@@ -14,7 +14,7 @@ from pathlib import Path
 from twitchAPI.type import AuthScope
 
 from models.voice_profile import VoiceProfile
-from music.music_monitor import selected_music_player, music_posting_enabled
+from music.music_monitor import selected_music_player, music_posting_enabled, music_overlay_enabled, music_artwork_enabled, music_online_artwork_enabled
 from services.comment_overlay import OverlaySettings, load_overlay_settings
 from core.secure_storage import (
     _validate_private_file_fd,
@@ -110,6 +110,9 @@ class Config:
     public_client_id: str | None = field(default=None, repr=False)
     music_player: str = ""
     music_enabled: bool = False
+    music_obs_enabled: bool = False
+    music_artwork_enabled: bool = False
+    music_online_artwork: bool = False
     obs_overlay: OverlaySettings = field(default_factory=OverlaySettings)
 
 
@@ -194,6 +197,9 @@ def _make_config(data: dict, *, public_client_id: str | None = None,
         public_client_id=public_client_id,
         music_player=selected_music_player(data),
         music_enabled=music_posting_enabled(data),
+        music_obs_enabled=music_overlay_enabled(data),
+        music_artwork_enabled=music_artwork_enabled(data),
+        music_online_artwork=music_online_artwork_enabled(data),
         obs_overlay=load_overlay_settings(data),
         client_id="" if not include_legacy else data.get("client_id", ""),
         client_secret="" if not include_legacy else data.get("client_secret", ""),

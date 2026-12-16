@@ -261,7 +261,7 @@ class WebUILayoutTests(unittest.TestCase):
             "save-voice-profile": ("profile_name", "profile_backend", "style_id", "speed", "pitch", "volume", "enabled"),
             "save-speech-settings": ("max_length", "cooldown", "skip_url_only", "skip_empty"),
             "save-dictionary-settings": ("game_dictionary",),
-            "save-music-settings": ("music_player", "music_enabled"),
+            "save-music-settings": ("music_player", "music_enabled", "music_obs_enabled", "music_artwork_enabled", "music_online_artwork"),
             "save-twitch-settings": ("channel", "redirect_uri"),
             "save-obs-settings": ("obs_csrf", "max_comments", "duration", "font_size", "opacity", "theme", "highlight"),
         }.items():

@@ -165,6 +165,29 @@ class PublicChatTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(queue.await_count, 2)
             await app.stop()
 
+    async def test_obs_music_integration_with_read_only_credentials(self):
+        from services.comment_overlay import CommentOverlay
+        self.config.music_obs_enabled = True
+        self.config.music_player = "mpv"
+        overlay = CommentOverlay()
+        app = application.Application(self.config,login=True,overlay=overlay)
+        self.addAsyncCleanup(app.stop)
+        def music(title):
+            return dict(player="mpv",artist="Artist",album="Album",title=title)
+        with patch("music.music_service.get_playing_music",side_effect=[music("A"),music("B")]), \
+             patch.object(app.music,"_monitor_loop",new_callable=AsyncMock):
+            await app.start()
+            self.assertFalse(app.client.music_permission())
+            self.assertFalse(app.music.posting_enabled)
+            self.assertIs(app.music.overlay,overlay)
+            with patch.object(app.client,"send_music_message",new_callable=AsyncMock) as send:
+                await app.music._poll()
+                await app.music._poll()
+                send.assert_not_awaited()
+            self.assertEqual(overlay.snapshot()["comments"][0]["title"],"B")
+            await app.stop()
+            self.assertFalse(overlay.snapshot()["comments"])
+
     async def test_read_only_permission_and_explicit_music_authorize_route(self):
         app = self.app()
         await app.start()

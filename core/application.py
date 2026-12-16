@@ -58,8 +58,12 @@ class Application:
 
         self.public = config.public_client_id is not None
         self._worker_started = False
-        self.music = (MusicService(self.client, self.logger, config.music_player)
-                      if config.music_enabled and config.music_player else None)
+        music_overlay = overlay if config.music_obs_enabled else None
+        self.music = (MusicService(self.client, self.logger, config.music_player,
+                                   posting_enabled=config.music_enabled, overlay=music_overlay,
+                                   artwork_enabled=config.music_artwork_enabled,
+                                   online_artwork=config.music_online_artwork)
+                      if config.music_player and (config.music_enabled or music_overlay is not None) else None)
 
     def _create_dictionary(self):
         """
