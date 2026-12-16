@@ -123,6 +123,68 @@ class PublicChatTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(app.stop)
         return app
 
+    async def test_eventsub_alerts_actual_callbacks_reconnect_and_isolation(self):
+        from services.alert_service import AlertSettings, ALERT_SCOPES
+        from services.comment_overlay import CommentOverlay
+        self.config.alerts = AlertSettings(enabled=True, chime=False, speech=False)
+        self.oauth.validate_token.return_value = TokenValidation(CLIENT,"12","test",TWITCH_SCOPES + ALERT_SCOPES,7200)
+        calls = {}
+        async def follow(socket, broadcaster, moderator, callback):
+            self.assertEqual((broadcaster,moderator),("12","12"))
+            calls["follow"] = callback
+            socket._active_subscriptions["follow-id"] = {}
+            return "follow-id"
+        async def raid(socket, callback, *, to_broadcaster_user_id):
+            self.assertEqual(to_broadcaster_user_id,"12")
+            calls["raid"] = callback
+            socket._active_subscriptions["raid-id"] = {}
+            return "raid-id"
+        async def denied(*args,**kwargs):
+            raise RuntimeError("fixture restricted account")
+        with patch.object(EventSubWebsocket,"listen_channel_follow_v2",follow), \
+             patch.object(EventSubWebsocket,"listen_channel_raid",raid), \
+             patch.object(EventSubWebsocket,"listen_channel_subscribe",denied), \
+             patch.object(EventSubWebsocket,"listen_channel_subscription_message",denied), \
+             patch.object(EventSubWebsocket,"listen_channel_subscription_gift",denied), \
+             patch.object(EventSubWebsocket,"listen_channel_cheer",denied):
+            overlay = CommentOverlay()
+            app = application.Application(self.config, login=True, overlay=overlay)
+            self.addAsyncCleanup(app.stop)
+            await app.start()
+            socket = app.client._socket
+            worker = self.subs[0][-1]
+            states = app.client.alert_status()
+            self.assertEqual(states["follow"],"receiving")
+            self.assertEqual(states["raid"],"receiving")
+            self.assertEqual(states["subscription"],"unavailable")
+            try:
+                fixture = Obj(metadata=Obj(message_id="notification-id"),event=Obj(broadcaster_user_id="12",user_name="Fixture"))
+                # The socket callback schedules ingress on the owner loop;
+                # its completion alone is not a dispatch-completion barrier.
+                # Explicitly consume and dispatch each delivered queue item,
+                # independently of the background maintenance scheduler.
+                for _ in range(2):
+                    await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(calls["follow"](fixture),worker))
+                    item = await asyncio.wait_for(app.client._inbox.get(),3)
+                    try:
+                        self.assertEqual(item,(socket,fixture,"follow"))
+                        await app.client._dispatch(*item)
+                    finally:
+                        app.client._inbox.task_done()
+                    self.assertEqual(len(overlay.alert_history()),1)
+                await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(socket._resubscribe(),worker))
+                self.assertEqual(app.client.alert_status()["follow"],"receiving")
+                await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(
+                    socket._handle_revocation({"payload":{"subscription":{"id":"follow-id"}}}),worker))
+                self.assertEqual(app.client.alert_status()["follow"],"revoked")
+                self.assertEqual(app.client.alert_status()["raid"],"receiving")
+                self.assertTrue(app.client.connection_snapshot())
+                await app.client._dispatch(socket,event("chat","通常コメント"))
+                await asyncio.wait_for(app.queue._queue.join(),3)
+                self.assertIn("通常コメント",str(self.tts.synthesize.await_args))
+            finally:
+                await app.stop()
+
     async def test_music_posting_scope_gate_response_and_speech_filter(self):
         from twitch.oauth import MUSIC_WRITE_SCOPE
         from music.music_monitor import MUSIC_PREFIX
@@ -407,6 +469,37 @@ class WebControlTests(unittest.IsolatedAsyncioTestCase):
         control = PublicControl(self.root)
         self.addCleanup(control.shutdown)
         return control
+
+    async def test_web_combined_alert_auth_and_local_test_audio(self):
+        from services.alert_service import ALERT_SCOPES
+        from twitch.oauth import MUSIC_WRITE_SCOPE
+        from services.alert_service import notification_chime
+        control = self._controller()
+        self.enterContext(patch.object(web,"control",control))
+        self.oauth.validate_token.return_value = TokenValidation(CLIENT,"12","test",TWITCH_SCOPES + (MUSIC_WRITE_SCOPE,) + ALERT_SCOPES,7200)
+        base = "http://127.0.0.1:17564"
+        headers = {"Origin":base,"X-AVB-CSRF":web.CONTROL_CSRF}
+        http = web.app.test_client()
+        def state():
+            return http.get("/api/public/status",base_url=base,headers=headers).json
+        def action(name,**extra):
+            return http.post("/api/public/action",base_url=base,headers=headers,json={"action":name,**extra})
+        self.assertEqual(action("authorize_all",confirm=True).status_code,202)
+        await self._until(lambda: state()["phase"]=="idle")
+        self.assertTrue(state()["saved"])
+        self.assertIn("配信イベント",state()["message"])
+        self.assertEqual(action("start").status_code,202)
+        await self._until(lambda: state()["receiving"])
+        self.assertTrue(state()["music_permission"])
+        self.assertEqual(http.post("/api/obs/test-alert",base_url=base,headers=headers,json={"event":"raid"}).status_code,200)
+        await self._until(lambda: self.audio.output.await_count==2)
+        self.assertEqual(self.audio.output.await_args_list[0].args[0],notification_chime())
+        self.assertIn("テスト通知",self.tts.synthesize.await_args.args[0])
+        self.assertTrue(state()["alert_history"][0]["test"])
+        self.assertEqual(action("stop").status_code,202)
+        await self._until(lambda: state()["phase"]=="idle")
+        self.assertEqual(len(state()["alert_history"]),1)
+        self.assertEqual(http.post("/api/obs/test-alert",base_url=base,headers=headers,json={"event":"raid"}).status_code,409)
 
     async def test_web_auth_start_stop_and_local_disconnect(self):
         control = self._controller()

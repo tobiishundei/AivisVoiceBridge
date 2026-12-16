@@ -20,7 +20,8 @@ from core.config import public_client_id, TwitchConfigurationError
 from music.music_monitor import discover_players, get_music_metadata, format_music_message, selected_music_player, valid_player_name, music_posting_enabled, music_overlay_enabled, music_artwork_enabled, music_online_artwork_enabled
 from music.artwork import artwork_kind, load_artwork
 from webui.public_control import PublicControl, ControlError
-from services.comment_overlay import OverlaySettings, load_overlay_settings, RANGES, CHOICES
+from services.comment_overlay import OverlaySettings, load_overlay_settings, RANGES, CHOICES, ALERT_TYPES
+from services.alert_service import AlertSettings, load_alert_settings
 from webui.instance import HOST, PORT, URL, WEB_LOCK, InstanceLease, InstanceBusy, identity
 
 from core.secure_storage import (
@@ -1435,6 +1436,7 @@ def render_index(
             music_online_artwork=music_online_artwork_enabled(config),
             obs_settings=load_overlay_settings(config).to_dict(),
             obs_defaults=OverlaySettings().to_dict(),
+            alert_settings=load_alert_settings(config).to_dict(),
             voice_profiles=voice_profiles,
             voice_profile_names=VOICE_PROFILE_NAMES,
             tts_backend_names=TTS_BACKEND_NAMES,
@@ -1591,6 +1593,39 @@ def obs_clear():
     return jsonify(cleared=True)
 
 
+@app.post("/api/obs/test-alert")
+def obs_test_alert():
+    if not control_request_valid():
+        return jsonify(message="操作画面を開き直してください。"), 403
+    body = request.get_json(silent=True)
+    event = body.get("event") if isinstance(body, dict) else None
+    if not isinstance(event, str) or event not in ALERT_TYPES:
+        return jsonify(message="通知の種類が不正です。"), 400
+    try:
+        control.test_alert(event)
+    except ControlError as exc:
+        return jsonify(message=str(exc)), 409
+    except Exception:
+        return jsonify(message="通知の結果を確認できませんでした。"), 500
+    return jsonify(message="テスト通知を受け付けました。")
+
+
+@app.post("/save-alert-settings")
+def save_alert_settings():
+    if not hmac.compare_digest(request.form.get("alert_csrf", "").encode(), CONTROL_CSRF.encode()):
+        return "Forbidden", 403
+    try:
+        settings = AlertSettings(**{key: request.form.get(key) == "on"
+                                    for key in AlertSettings().to_dict()})
+        config = load_config()
+        previous = config.get("alerts")
+        config["alerts"] = {**(previous if isinstance(previous, dict) else {}), **settings.to_dict()}
+        save_config(config)
+        return render_index(save_result={"success": True, "message": "通知設定を保存しました。次回の読み上げ開始時に反映します。"})
+    except (ValueError, FileNotFoundError, OSError):
+        return render_index(save_result={"success": False, "message": "通知設定を保存できませんでした。"})
+
+
 @app.post("/save-obs-settings")
 def save_obs_settings():
     if not control_request_valid():
@@ -1671,9 +1706,11 @@ def public_action():
         return jsonify(message="操作を確認してください。"), 400
     action = payload.get("action")
     try:
-        if action in ("authorize", "authorize_music", "start", "disconnect"):
+        if action in ("authorize", "authorize_music", "authorize_alerts", "authorize_all", "start", "disconnect"):
             if action == "authorize_music" and payload.get("confirm") is not True:
                 return jsonify(message="楽曲投稿権限の追加確認が必要です。"), 400
+            if action in ("authorize_alerts", "authorize_all") and payload.get("confirm") is not True:
+                return jsonify(message="配信イベント権限の追加確認が必要です。"), 400
             if action == "disconnect" and payload.get("confirm") is not True:
                 return jsonify(message="ローカル認証解除の確認が必要です。"), 400
             control.launch(action)

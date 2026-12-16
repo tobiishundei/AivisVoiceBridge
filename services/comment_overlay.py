@@ -12,8 +12,19 @@ MAX_COMMENTS = 6
 LIFETIME = 120
 HISTORY_LIMIT = 12
 RANGES = {"max_comments": (1, HISTORY_LIMIT), "duration": (0, 600),
-          "font_size": (16, 40), "opacity": (0, 100)}
-CHOICES = {"theme": ("dark", "light"), "highlight": ("teal", "blue", "amber", "pink")}
+          "font_size": (16, 40), "opacity": (0, 100),
+          "normal_width": (150, 1200), "expanded_width": (150, 1200),
+          "transition_ms": (0, 1000), "music_emphasis_seconds": (1, 15),
+          "alert_emphasis_seconds": (1, 30)}
+CHOICES = {"theme": ("dark", "light"), "highlight": ("teal", "blue", "amber", "pink"),
+           "width_mode": ("full", "expand"), "alignment": ("left", "right")}
+ALERT_TYPES = {
+    "follow": ("フォロー", "フォローありがとうございます！"),
+    "subscription": ("サブスク", "サブスクありがとうございます！"),
+    "gift": ("ギフトサブスク", "ギフトサブスクありがとうございます！"),
+    "raid": ("レイド", "レイドありがとうございます！"),
+    "bits": ("Bits", "応援ありがとうございます！"),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,6 +35,13 @@ class OverlaySettings:
     opacity: int = 90
     theme: str = "dark"
     highlight: str = "teal"
+    width_mode: str = "full"  # Keep all existing OBS layouts unchanged by default.
+    normal_width: int = 300
+    expanded_width: int = 350
+    alignment: str = "left"
+    transition_ms: int = 250
+    music_emphasis_seconds: int = 4
+    alert_emphasis_seconds: int = 6
 
     def to_dict(self):
         return asdict(self)
@@ -47,6 +65,10 @@ class OverlaySettings:
                 values[name] = value
             elif strict:
                 raise ValueError("OBS設定の選択肢を確認してください。")
+        if values["expanded_width"] < values["normal_width"]:
+            if strict:
+                raise ValueError("強調時の幅は通常時以上にしてください。")
+            values["expanded_width"] = values["normal_width"]
         return cls(**values)
 
 
@@ -63,6 +85,7 @@ class CommentOverlay:
         self._sync = False
         self._epoch = uuid.uuid4().hex
         self._settings = OverlaySettings()
+        self._alert_history = deque(maxlen=30)
 
     def _clear_locked(self):
         self._recent.clear()
@@ -84,6 +107,7 @@ class CommentOverlay:
     def begin(self, synchronized):
         with self._lock:
             self._clear_locked()
+            self._alert_history.clear()
             self._running = True
             self._sync = bool(synchronized)
 
@@ -121,6 +145,38 @@ class CommentOverlay:
             row_id = self._epoch + "-" + uuid.uuid4().hex
             self._recent.append((time.monotonic(), dict(
                 id=row_id, kind="music", **fields)))
+            return row_id
+
+    def alert_history(self):
+        with self._lock:
+            return [row.copy() for row in self._alert_history]
+
+    def observe_alert(self, event, label, name, text, *, test=False, display=True):
+        if event not in ALERT_TYPES:
+            return None
+        with self._lock:
+            if not self._running:
+                return None
+            row_id = self._epoch + "-" + uuid.uuid4().hex
+            row = dict(id=row_id, kind="alert", event=event, label=label,
+                       name=name, text=text, test=bool(test))
+            self._alert_history.append(row.copy())
+            if display:
+                self._recent.append((time.monotonic(), row))
+            return row_id
+
+    def test_alert(self, event):
+        # Synthetic, local only. No Twitch post or speech queue action.
+        if not isinstance(event, str) or event not in ALERT_TYPES:
+            raise ValueError("通知の種類が不正です。")
+        with self._lock:
+            if not self._running:
+                return None
+            row_id = self._epoch + "-" + uuid.uuid4().hex
+            label, message = ALERT_TYPES[event]
+            self._recent.append((time.monotonic(), dict(
+                id=row_id, kind="alert", event=event, label=label,
+                name="テスト視聴者", text=message, test=True)))
             return row_id
 
     def _expire_locked(self, now):
@@ -170,6 +226,11 @@ class CommentOverlay:
             if active is not None and not any(row["id"] == active["id"] for row in rows):
                 keep = settings.max_comments - 1
                 rows = [active.copy()] + (rows[-keep:] if keep else [])
-            return dict(running=self._running, synchronized=self._sync,
+            visible_ids = {row["id"] for row in rows}
+            emphasis = [row["id"] for timestamp, row in self._recent
+                        if row["id"] in visible_ids and (
+                            (row.get("kind") == "music" and now - timestamp < settings.music_emphasis_seconds)
+                            or (row.get("kind") == "alert" and now - timestamp < settings.alert_emphasis_seconds))]
+            return dict(running=self._running, synchronized=self._sync, emphasis_ids=emphasis,
                         active_id=active["id"] if active is not None else None,
                         comments=rows, settings=settings.to_dict())

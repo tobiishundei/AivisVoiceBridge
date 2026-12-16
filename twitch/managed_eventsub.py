@@ -561,6 +561,9 @@ class ChatEventSub(ManagedEventSub):
         self._owner_loop = owner_loop
         self._can_subscribe = can_subscribe
         self._chat = None
+        self._alert_args = None
+        self._alert_subscriptions = {}
+        self._alert_states = {}
         self._registering = False
         self._unauthorized = threading.Event()
         self._revoked = threading.Event()
@@ -603,6 +606,63 @@ class ChatEventSub(ManagedEventSub):
             raise ManagedEventSubError("EventSubは停止しました。") from None
         async with asyncio.timeout(30):
             return await asyncio.wrap_future(pending)
+
+    def alert_states(self):
+        with self._managed_lock:
+            return dict(self._alert_states)
+
+    def _set_alert_state(self, kind, state):
+        with self._managed_lock:
+            self._alert_states[kind] = state
+
+    async def _register_alerts(self):
+        if self._alert_args is None:
+            return
+        user_id, callbacks = self._alert_args
+        methods = {
+            "follow": lambda cb: self.listen_channel_follow_v2(user_id, user_id, cb),
+            "subscription": lambda cb: self.listen_channel_subscribe(user_id, cb),
+            "resubscription": lambda cb: self.listen_channel_subscription_message(user_id, cb),
+            "gift": lambda cb: self.listen_channel_subscription_gift(user_id, cb),
+            "raid": lambda cb: self.listen_channel_raid(cb, to_broadcaster_user_id=user_id),
+            "bits": lambda cb: self.listen_channel_cheer(user_id, cb),
+        }
+        self._alert_subscriptions.clear()
+        for kind, callback in callbacks.items():
+            self._set_alert_state(kind, "connecting")
+            try:
+                async with asyncio.timeout(6):
+                    sub = await methods[kind](callback)
+                if not sub:
+                    raise ManagedEventSubError("追加購読失敗")
+                self._alert_subscriptions[sub] = kind
+                self._set_alert_state(kind, "receiving")
+            except Exception:
+                self._set_alert_state(kind, "unavailable")
+
+    async def listen_alerts(self, user_id, callbacks):
+        loop = self._socket_loop
+        if loop is None or loop.is_closed() or self._alert_args is not None:
+            raise ManagedEventSubError("配信イベントの購読を開始できません。")
+
+        async def register():
+            if self._registering:
+                raise ManagedEventSubError("購読が重複しています。")
+            self._registering = True
+            self._alert_args = (user_id, dict(callbacks))
+            try:
+                await self._register_alerts()
+            finally:
+                self._registering = False
+
+        task = register()
+        try:
+            pending = asyncio.run_coroutine_threadsafe(task, loop)
+        except RuntimeError:
+            task.close()
+            raise ManagedEventSubError("EventSubは停止しました。") from None
+        async with asyncio.timeout(40):
+            await asyncio.wrap_future(pending)
 
     async def _build_request_header(self):
         # The SDK's transport runs on the socket loop. Check and fetch the
@@ -648,6 +708,8 @@ class ChatEventSub(ManagedEventSub):
             async with asyncio.timeout(30):
                 if not await self.listen_channel_chat_message(*self._chat):
                     self._failed.set()
+                    return
+            await self._register_alerts()
         except UnauthorizedException:
             self._unauthorized.set()
         except Exception:
@@ -657,6 +719,12 @@ class ChatEventSub(ManagedEventSub):
 
     async def _handle_revocation(self, data):
         subscription = data.get("payload", {}).get("subscription", {})
-        if subscription.get("id") in self._active_subscriptions:
+        sub_id = subscription.get("id")
+        kind = self._alert_subscriptions.pop(sub_id, None)
+        if kind is not None:
+            self._set_alert_state(kind, "revoked")
+            if self._alert_args is not None:
+                self._alert_args[1].pop(kind, None)
+        elif sub_id in self._active_subscriptions:
             self._revoked.set()
         await super()._handle_revocation(data)

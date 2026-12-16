@@ -53,7 +53,7 @@ class OverlayTests(unittest.IsolatedAsyncioTestCase):
         overlay.finished(first)
         self.assertIsNone(overlay.snapshot()["active_id"])
         overlay.end()
-        self.assertEqual(overlay.snapshot(), dict(running=False,synchronized=False,active_id=None,comments=[], settings=OverlaySettings().to_dict()))
+        self.assertEqual(overlay.snapshot(), dict(running=False,synchronized=False,emphasis_ids=[],active_id=None,comments=[], settings=OverlaySettings().to_dict()))
         overlay.begin(False)
         overlay.observe(first)
         overlay.playing(first)
@@ -262,3 +262,61 @@ class OverlaySettingsTests(unittest.TestCase):
         overlay.end()
         overlay.begin(True)
         self.assertEqual(overlay.snapshot()["settings"]["max_comments"],12)
+
+
+class AlertPresentationTests(unittest.TestCase):
+    def test_timed_emphasis_without_affecting_actual_playback(self):
+        overlay = CommentOverlay()
+        overlay.begin(True)
+        with patch("services.comment_overlay.time.monotonic",return_value=10):
+            music = overlay.observe_music({"title":"Fixture"})
+            alert = overlay.test_alert("raid")
+            msg = ChatMessage("u","name","hello")
+            overlay.observe(msg)
+            overlay.playing(msg)
+            self.assertEqual(overlay.snapshot()["emphasis_ids"],[music,alert])
+        with patch("services.comment_overlay.time.monotonic",return_value=14):
+            self.assertEqual(overlay.snapshot()["emphasis_ids"],[alert])
+            self.assertEqual(overlay.snapshot()["active_id"],msg.display_id)
+        with patch("services.comment_overlay.time.monotonic",return_value=16):
+            data = overlay.snapshot()
+            self.assertEqual(data["emphasis_ids"],[])
+            self.assertEqual(data["active_id"],msg.display_id)
+            self.assertEqual(len(data["comments"]),3)
+            self.assertTrue(data["comments"][1]["test"])
+            overlay.finished(msg)
+            self.assertIsNone(overlay.snapshot()["active_id"])
+        overlay.end()
+        self.assertIsNone(overlay.test_alert("follow"))
+        self.assertEqual(overlay.snapshot()["emphasis_ids"],[])
+
+    def test_width_bounds_and_old_config(self):
+        settings = OverlaySettings.from_mapping({"theme":"light"})
+        self.assertEqual((settings.width_mode,settings.normal_width,settings.expanded_width),("full",300,350))
+        data = {**settings.to_dict(),"normal_width":400,"expanded_width":350}
+        with self.assertRaises(ValueError):
+            OverlaySettings.from_mapping(data,strict=True)
+        self.assertEqual(OverlaySettings.from_mapping(data).expanded_width,400)
+
+    def test_test_alert_api_requires_control_and_running(self):
+        from webui import app as web
+        from webui.public_control import PublicControl
+        control = PublicControl()
+        base = "http://127.0.0.1:17564"
+        h = {"X-AVB-CSRF":web.CONTROL_CSRF,"Origin":base}
+        with patch.object(web,"control",control),web.app.test_client() as client:
+            def post(body,headers=h):
+                return client.post("/api/obs/test-alert",base_url=base,headers=headers,json=body)
+            self.assertEqual(post({"event":"follow"},{}).status_code,403)
+            self.assertEqual(post({"event":"follow"},{**h,"Origin":"http://external.invalid"}).status_code,403)
+            self.assertEqual(post({"event":[]}).status_code,400)
+            self.assertEqual(post({"event":"follow"}).status_code,409)
+            control.overlay.begin(True)
+            with patch.object(control,"test_alert",side_effect=control.overlay.test_alert):
+                for event in ("follow","subscription","gift","raid","bits"):
+                    self.assertEqual(post({"event":event}).status_code,200)
+            data = control.overlay.snapshot()
+            self.assertEqual(len(data["comments"]),5)
+            self.assertTrue(all(r["test"] and r["kind"]=="alert" for r in data["comments"]))
+            self.assertIsNone(data["active_id"])
+            self.assertEqual(len(data["emphasis_ids"]),5)

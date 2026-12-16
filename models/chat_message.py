@@ -50,3 +50,8 @@ class ChatMessage:
     # In-memory OBS original text and correlation ID (never credentials).
     display_id: str | None = None
     display_text: str = ""
+
+    # Locally generated notification, never Twitch chat input.
+    notification: bool = False
+    notification_chime: bool = False
+    notification_speech: bool = True

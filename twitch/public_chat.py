@@ -13,6 +13,7 @@ from twitch.auth_state import (
     AuthErrorCode, AuthState, OperationState, OwnershipState, PersistenceState,
 )
 from twitch.managed_eventsub import ChatEventSub, ManagedEventSubShutdownError
+from services.alert_service import ALERT_SCOPES, EVENT_SCOPES
 from twitch.oauth import TwitchOAuthClient
 from music.music_monitor import MUSIC_PREFIX, MAX_MESSAGE_LENGTH
 from twitch.public_twitch import PublicTwitch
@@ -58,13 +59,15 @@ def _explain(status):
 class PublicChatClient:
     """One manager, one active socket, one owner loop."""
 
-    def __init__(self, client_id, logger, chat_handler, *, login=False, authorize_music=False, music_enabled=False):
+    def __init__(self, client_id, logger, chat_handler, *, login=False, authorize_music=False, music_enabled=False, authorize_alerts=False, alerts=None):
         self._client_id = client_id
         self._logger = logger
         self._handler = chat_handler
         self._login = login
         self._authorize_music = authorize_music is True
         self._music_enabled = music_enabled is True
+        self._authorize_alerts = authorize_alerts is True
+        self._alerts = alerts
         self._api_operation = asyncio.Lock()
         self._root_fd = None
         self._session = None
@@ -110,7 +113,8 @@ class PublicChatClient:
             self._session = aiohttp.ClientSession(trust_env=False)
             async with asyncio.timeout(45):
                 self._api = await PublicTwitch(self._client_id)
-            oauth = TwitchOAuthClient(self._client_id, self._session, music_posting=self._authorize_music)
+            oauth = TwitchOAuthClient(self._client_id, self._session, music_posting=self._authorize_music,
+                                      alert_notifications=self._authorize_alerts)
 
         async def apply_access_token(token):
             if local_only:
@@ -168,10 +172,27 @@ class PublicChatClient:
                 self._handler.music_sender_id = self._user_id
             if self._authorize_music and not self._manager.can_write_chat():
                 raise TwitchAuthenticationError("読み取り認証は確認できましたが、楽曲投稿権限がありません。投稿権限付きで再認証してください。")
+            if self._authorize_alerts and not all(self._manager.has_chat_scope(s) for s in ALERT_SCOPES):
+                raise TwitchAuthenticationError("読み取り認証は確認できましたが、配信イベントの権限が不足しています。")
         except TwitchAuthenticationError:
             raise
         except Exception:
             raise TwitchAuthenticationError("Twitch認証を開始できませんでした。") from None
+
+    def alert_status(self):
+        if self._alerts is None or not self._alerts.settings.enabled:
+            return {kind: "disabled" for kind in EVENT_SCOPES}
+        socket = self._socket
+        subscribed = socket.alert_states() if socket is not None else {}
+        result = {}
+        for kind, scope in EVENT_SCOPES.items():
+            if not self._manager or not self._manager.has_chat_scope(scope):
+                result[kind] = "permission"
+            elif socket is None or socket.problem:
+                result[kind] = "connecting"
+            else:
+                result[kind] = subscribed.get(kind, "connecting")
+        return result
 
     def music_posting_available(self):
         return bool(self._music_enabled and self.music_permission() and self.connection_snapshot())
@@ -220,17 +241,26 @@ class PublicChatClient:
         identity = self._manager.chat_identity()
         return identity is not None and identity[0] == self._user_id
 
-    def _offer(self, socket, data):
+    def _offer(self, socket, data, kind=None):
         # Invoked on the owner loop only, including during maintenance.
         if self._stopping or socket is not self._socket or socket.problem:
             return
         if self._inbox.full():
             self._logger.warning("受信待ち上限のためコメントをスキップしました。")
             return
-        self._inbox.put_nowait((socket, data))
+        self._inbox.put_nowait((socket, data, kind))
 
-    async def _dispatch(self, socket, data):
+    async def _dispatch(self, socket, data, kind=None):
         if not self._accepts(socket):
+            return
+        if kind is not None:
+            try:
+                if (self._alerts is not None and kind in EVENT_SCOPES
+                        and self._manager.has_chat_scope(EVENT_SCOPES[kind])
+                        and socket.alert_states().get(kind) == "receiving"):
+                    await self._alerts.receive(kind, data, self._user_id)
+            except Exception:
+                self._logger.warning("受信した配信イベントを処理できませんでした。")
             return
         try:
             message_id = data.event.message_id
@@ -282,6 +312,23 @@ class PublicChatClient:
             return socket.problem or "disconnected"
         self._check_identity()
         self._logger.info("Twitchコメントの受信を開始しました。")
+        if self._alerts is not None and self._alerts.settings.enabled:
+            def make_callback(kind):
+                async def on_alert(data):
+                    try:
+                        loop.call_soon_threadsafe(self._offer, socket, data, kind)
+                    except RuntimeError:
+                        pass
+                return on_alert
+            callbacks = {kind: make_callback(kind) for kind, scope in EVENT_SCOPES.items()
+                         if self._manager.has_chat_scope(scope)}
+            if callbacks:
+                try:
+                    await socket.listen_alerts(self._user_id, callbacks)
+                except Exception:
+                    self._logger.warning("配信イベント購読を確認できません。コメント受信は継続します。")
+            if socket.problem:
+                return socket.problem
         return None
 
     async def _repair(self, problem):

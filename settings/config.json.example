@@ -7,13 +7,26 @@
     "artwork_enabled": false,
     "online_artwork": false
   },
+  "alerts": {
+    "enabled": false,
+    "display": true,
+    "chime": true,
+    "speech": true
+  },
   "obs_overlay": {
     "max_comments": 6,
     "duration": 120,
     "font_size": 21,
     "opacity": 90,
     "theme": "dark",
-    "highlight": "teal"
+    "highlight": "teal",
+    "width_mode": "full",
+    "normal_width": 300,
+    "expanded_width": 350,
+    "alignment": "left",
+    "transition_ms": 250,
+    "music_emphasis_seconds": 4,
+    "alert_emphasis_seconds": 6
   },
   "tts": {
     "backend": "aivis"

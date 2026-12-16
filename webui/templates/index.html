@@ -30,7 +30,7 @@
         * { box-sizing: border-box; }
         {% include "_obs_card_style.html" %}
         .obs-preview-stage {
-            height:375px;display:flex;position:relative;overflow:hidden;border:1px solid var(--line);border-radius:12px;
+            height:460px;display:flex;position:relative;overflow:hidden;border:1px solid var(--line);border-radius:12px;
             background:linear-gradient(135deg,#7e8b9e,#334155);
         }
         .obs-preview-stage .avb-obs {position:absolute;inset:0;}
@@ -232,6 +232,7 @@
         ("speech", "読み上げ設定", "☰"),
         ("music", "楽曲情報", "♫"),
         ("obs", "OBSコメント表示", "▣"),
+        ("alerts", "配信イベント", "✦"),
         ("dictionary", "辞書", "▤"),
         ("system", "システム", "⚙")
     ] %}
@@ -242,6 +243,7 @@
         "save_speech_settings": "speech",
         "save_music_settings": "music",
         "save_obs_settings": "obs",
+        "save_alert_settings": "alerts",
         "save_dictionary_settings": "dictionary",
         "save_twitch_settings": "system"
     }.get(request.endpoint, "") %}
@@ -349,6 +351,8 @@
                 <button type="button" class="button" id="public-stop" disabled>停止</button>
                 <button type="button" class="button button-secondary" id="public-authorize" disabled>認証する</button>
                 <button type="button" class="button button-secondary" id="public-authorize-music" disabled>楽曲投稿権限付きで認証</button>
+                <button type="button" class="button button-secondary" id="public-authorize-alerts" disabled>配信イベント権限付きで認証</button>
+                <button type="button" class="button button-secondary" id="public-authorize-all" disabled>楽曲投稿＋配信イベント権限付きで認証</button>
                 <button type="button" class="button" id="public-repair" hidden disabled>保存先の権限を修正</button>
                 <button type="button" class="button" id="public-retry" hidden disabled>保存のみ再試行</button>
                 <button type="button" class="button" id="public-disconnect" disabled>このPCの認証を解除</button>
@@ -410,7 +414,7 @@
                 save_pending: "認証情報の保存待ち", blocked: "停止処理の確認が必要"
             };
             function buttons(enabled) {
-                for (const n of ["authorize","authorize-music","start","stop","retry","repair","disconnect"]) $(n).disabled = !enabled;
+                for (const n of ["authorize","authorize-music","authorize-alerts","authorize-all","start","stop","retry","repair","disconnect"]) $(n).disabled = !enabled;
             }
             function show(s) {
                 last = s;
@@ -433,6 +437,34 @@
                 $("authorize").textContent = s.saved ? "再認証する" : "Twitchで認証";
                 $("authorize").disabled = posting || !idle || !configured || s.storage_error;
                 $("authorize-music").disabled = posting || !idle || !configured || s.storage_error;
+                $("authorize-alerts").disabled = $("authorize-all").disabled = posting || !idle || !configured || s.storage_error;
+                const alertStates = {disabled:"無効",permission:"権限が必要",connecting:"接続確認中",
+                    receiving:"受信中",unavailable:"購読できません",revoked:"購読解除"};
+                document.querySelectorAll("[data-alert-kind]").forEach(node => {
+                    const kind = node.dataset.alertKind;
+                    node.textContent = alertStates[(s.alert_states || {})[kind]] || "読み上げ開始後に確認";
+                });
+                const history = document.getElementById("alert-history");
+                if (history) {
+                    const rows = Array.isArray(s.alert_history) ? s.alert_history : [];
+                    const signature = JSON.stringify(rows);
+                    if (history.dataset.signature !== signature) {
+                        history.dataset.signature = signature;
+                        history.replaceChildren();
+                        if (!rows.length) {
+                            const empty = document.createElement("p");
+                            empty.className = "form-help"; empty.textContent = "通知はまだありません。";
+                            history.append(empty);
+                        } else for (const row of rows.slice().reverse()) {
+                            const entry = document.createElement("div");
+                            entry.className = "overview-item";
+                            const heading = document.createElement("strong");
+                            heading.textContent = (row.test ? "テスト · " : "") + row.label + " — " + row.name;
+                            const detail = document.createElement("div"); detail.textContent = row.text;
+                            entry.append(heading,detail); history.append(entry);
+                        }
+                    }
+                }
                 $("music-permission").textContent = s.music_permission === true ? "利用可能" :
                     s.music_permission === false ? "権限なし・確認中" : "認証・起動後に確認";
                 const obsStatus = document.getElementById("obs-runtime-status");
@@ -526,12 +558,20 @@
                 }
             }
             $("authorize").onclick = () => {
-                if (!last || (last.saved && !window.confirm("同じアカウントで再認証しますか？"))) return;
+                if (!last || (last.saved && !window.confirm("同じアカウントで読み取り専用の再認証をしますか？ 楽曲投稿・配信イベント権限が必要な場合は専用のボタンを選んでください。"))) return;
                 send("authorize");
             };
             $("authorize-music").onclick = () => {
-                if (!last || !window.confirm("同じTwitchアカウントで、読み取り権限に加えて楽曲情報の文字投稿権限を許可しますか？")) return;
+                if (!last || !window.confirm("同じTwitchアカウントで楽曲投稿権限を追加しますか？ 配信イベントも利用する場合は両方の権限付きボタンを選んでください。")) return;
                 send("authorize_music", true);
+            };
+            $("authorize-alerts").onclick = () => {
+                if (!last || !window.confirm("同じ配信者アカウントでフォロー・サブスク・Bitsの読み取りを許可しますか？ 楽曲投稿も利用する場合は両方の権限付きボタンを選んでください。")) return;
+                send("authorize_alerts", true);
+            };
+            $("authorize-all").onclick = () => {
+                if (!last || !window.confirm("同じ配信者アカウントで楽曲投稿と配信イベントの両方の権限を許可しますか？")) return;
+                send("authorize_all", true);
             };
             $("start").onclick = () => send("start");
             $("stop").onclick = () => send("stop");
@@ -1157,7 +1197,7 @@
                 </div>
                 <p class="form-help" id="obs-copy-status" role="status"></p>
                 <p class="form-help" id="obs-clear-status" role="status"></p>
-                <p class="form-help">推奨サイズ：幅480 × 高さ720。背景は透明です。音声は既存の音声キャプチャで取得します。</p>
+                <p class="form-help">推奨サイズ：幅480 × 高さ720。横幅強調を使う場合は、強調幅＋16px以上を確保してください。背景は透明です。</p>
             </section>
             <div class="panel-grid">
                 <section class="card">
@@ -1199,6 +1239,33 @@
                                 </select>
                             </div>
                         </div>
+                        <h3>横幅と強調演出</h3>
+                        <div class="obs-setting-grid">
+                            {% for key, label, choices in [
+                                ('width_mode','カードの幅',[('full','従来どおり（全幅）'),('expand','横幅を広げて強調')]),
+                                ('alignment','カードの揃え方',[('left','左揃え'),('right','右揃え')])] %}
+                            <div class="form-group">
+                                <label class="form-label" for="obs-{{ key }}">{{ label }}</label>
+                                <select class="form-select" id="obs-{{ key }}" name="{{ key }}">
+                                    {% for value, caption in choices %}
+                                    <option value="{{ value }}" {% if obs_settings[key] == value %}selected{% endif %}>{{ caption }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            {% endfor %}
+                            {% for key,label,lo,hi in [
+                                ('normal_width','通常時の幅（px）',150,1200),
+                                ('expanded_width','強調時の幅（px）',150,1200),
+                                ('transition_ms','幅の変化時間（ms）',0,1000),
+                                ('music_emphasis_seconds','楽曲の強調時間（秒）',1,15),
+                                ('alert_emphasis_seconds','通知の強調時間（秒）',1,30)] %}
+                            <div class="form-group">
+                                <label class="form-label" for="obs-{{ key }}">{{ label }}</label>
+                                <input id="obs-{{ key }}" class="form-input" name="{{ key }}" type="number" min="{{ lo }}" max="{{ hi }}" required value="{{ obs_settings[key] }}">
+                            </div>
+                            {% endfor %}
+                        </div>
+                        <p class="form-help">強調時の幅を通常時以上に設定してください。読み上げ中は音声に合わせて広がり、楽曲と通知は設定した秒数後に戻ります。</p>
                         <div class="button-row">
                             <button type="submit" class="button button-save">設定を保存・反映</button>
                             <button type="button" class="button button-secondary" id="obs-defaults">初期値を入力</button>
@@ -1209,7 +1276,8 @@
                 <section class="card">
                     <h2>プレビュー</h2>
                     <div class="obs-preview-stage"><div id="obs-sample" class="avb-obs" aria-label="サンプルコメント"></div></div>
-                    <p class="form-help">サンプル表示（最大3件）。実際の配信には送信されません。</p>
+                    <div class="button-row"><button type="button" id="obs-demo-toggle" class="button button-secondary">強調を切り替える</button></div>
+                    <p class="form-help">サンプル表示です。実際の配信には送信されません。</p>
                 </section>
             </div>
         </div>
@@ -1220,20 +1288,25 @@
             const status = document.getElementById("obs-copy-status");
             const form = document.getElementById("obs-settings-form");
             const defaults = {{ obs_defaults|tojson }};
-            const sample = {running:true,active_id:"b",comments:[
+            const sample = {running:true,active_id:"b",emphasis_ids:["c","d"],comments:[
                 {id:"a",name:"視聴者A",color:"#a5b4fc",text:"こんばんは！"},
                 {id:"b",name:"視聴者B",color:"#5eead4",text:"今日もゆっくり聴いています。"},
-                {id:"c",kind:"music",title:"Midnight Session",artist:"Sample Quartet",album:"After Hours"}
+                {id:"c",kind:"music",title:"Midnight Session",artist:"Sample Quartet",album:"After Hours"},
+                {id:"d",kind:"alert",label:"フォロー",name:"視聴者C",text:"フォローありがとうございます！",test:true}
             ]};
             function preview() {
                 const fields = form.elements;
-                const settings = {max_comments:Number(fields.max_comments.value),duration:Number(fields.duration.value),
-                    font_size:Number(fields.font_size.value),opacity:Number(fields.opacity.value),
-                    theme:fields.theme.value,highlight:fields.highlight.value};
+                const settings = Object.fromEntries(Object.entries(defaults).map(([key,value]) =>
+                    [key,typeof value === "number" ? Number(fields[key].value) : fields[key].value]));
                 document.getElementById("obs-font-value").textContent = settings.font_size+"px";
                 document.getElementById("obs-opacity-value").textContent = settings.opacity+"%";
                 renderObsCards(document.getElementById("obs-sample"),sample,settings);
             }
+            document.getElementById("obs-demo-toggle").onclick = () => {
+                sample.active_id = sample.active_id ? null : "b";
+                sample.emphasis_ids = sample.active_id ? ["c","d"] : [];
+                preview();
+            };
             form.addEventListener("input",preview);
             form.addEventListener("change",preview);
             document.addEventListener("avb-panel",event=>{if(event.detail==="obs")preview();});
@@ -1268,6 +1341,78 @@
                 } finally {clear.disabled = false;}
             };
             preview();
+        })();
+        </script>
+        <div id="panel-alerts" class="panel" data-panel="alerts" aria-label="配信イベント">
+            <div class="panel-grid">
+                <section class="card">
+                    <h2>通知設定</h2>
+                    <form method="post" action="{{ url_for('save_alert_settings') }}">
+                        <input type="hidden" name="alert_csrf" value="{{ control_csrf }}">
+                        {% for key,label in [('enabled','実際のTwitch配信イベントを受信する'),
+                            ('display','OBSコメント欄に表示する'),('chime','通知音を鳴らす'),('speech','通知内容を読み上げる')] %}
+                        <div class="form-group"><label><input type="checkbox" name="{{ key }}" {% if alert_settings[key] %}checked{% endif %}> {{ label }}</label></div>
+                        {% endfor %}
+                        <div class="button-row"><button type="submit" class="button button-save">通知設定を保存</button></div>
+                    </form>
+                    <p class="form-help">変更は次回の読み上げ開始時に反映されます。音声は標準の声で、現在の読み上げ終了後に優先再生します。</p>
+                </section>
+                <section class="card">
+                    <h2>受信状況</h2>
+                    <div class="overview-list">
+                        {% for kind,label in [('follow','フォロー'),('subscription','サブスク'),('resubscription','サブスク継続メッセージ'),('gift','ギフトサブスク'),('raid','レイド'),('bits','Bits')] %}
+                        <div class="overview-item"><span>{{ label }}</span><span class="form-help" data-alert-kind="{{ kind }}">読み上げ開始後に確認</span></div>
+                        {% endfor %}
+                    </div>
+                    <p class="form-help">フォロー・サブスク・Bitsには追加の読み取り権限が必要です。楽曲投稿も使う場合は両方の権限付きで認証してください。</p>
+                    <a class="button button-secondary" href="#panel-home">Twitch認証へ</a>
+                </section>
+            </div>
+            <div class="panel-grid">
+            <section class="card">
+                <h2>通知のテスト</h2>
+                <p>読み上げを開始してから、保存済みの通知出力設定でテストできます。</p>
+                <div class="form-group">
+                    <label class="form-label" for="alert-event">通知の種類</label>
+                    <select class="form-select" id="alert-event">
+                        <option value="follow">フォロー</option>
+                        <option value="subscription">サブスク</option>
+                        <option value="gift">ギフトサブスク</option>
+                        <option value="raid">レイド</option>
+                        <option value="bits">Bits</option>
+                    </select>
+                </div>
+                <div class="button-row">
+                    <button type="button" class="button" id="alert-test">テスト通知を実行</button>
+                    <a class="button button-secondary" href="/obs/comments" target="_blank" rel="noopener noreferrer">OBS表示を開く</a>
+                    <a class="button button-secondary" href="#panel-obs">表示設定</a>
+                </div>
+                <p class="form-help" id="alert-test-status" role="status"></p>
+                <p class="form-help">実際のイベントは発生させず、Twitchチャットにも投稿しません。配信前にテストしてください。</p>
+            </section>
+            <section class="card">
+                <h2>通知履歴</h2>
+                <div id="alert-history" class="overview-list" style="max-height:360px;overflow:auto"><p class="form-help">通知はまだありません。</p></div>
+                <p class="form-help">直近30件。次回の読み上げ開始時に消去します。ディスクには保存しません。</p>
+            </section>
+            </div>
+        </div>
+        <script>
+        (() => {
+            const button = document.getElementById("alert-test");
+            const status = document.getElementById("alert-test-status");
+            button.onclick = async () => {
+                button.disabled = true;
+                try {
+                    const response = await fetch("/api/obs/test-alert",{
+                        method:"POST",headers:{"Content-Type":"application/json","X-AVB-CSRF":{{ control_csrf|tojson }}},
+                        body:JSON.stringify({event:document.getElementById("alert-event").value})
+                    });
+                    const result = await response.json();
+                    status.textContent = result.message || "通知を表示できませんでした。";
+                } catch (_) {status.textContent = "通知を表示できませんでした。";}
+                finally {button.disabled = false;}
+            };
         })();
         </script>
         <div id="panel-dictionary" class="panel" data-panel="dictionary" aria-label="辞書">

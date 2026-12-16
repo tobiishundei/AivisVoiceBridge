@@ -175,7 +175,7 @@ class WebUILayoutTests(unittest.TestCase):
             Path(__file__).resolve().parents[1] / "webui/templates"))
         for endpoint in ("index", "check_engine", "save_engine_settings",
                          "save_voice_profile", "save_speech_settings",
-                         "save_dictionary_settings", "save_twitch_settings", "save_music_settings", "save_obs_settings", "test_speech"):
+                         "save_dictionary_settings", "save_twitch_settings", "save_music_settings", "save_obs_settings", "save_alert_settings", "test_speech"):
             rule = "/" if endpoint == "index" else "/" + endpoint.replace("_", "-")
             self.app.add_url_rule(rule, endpoint, lambda: "", methods=["GET", "POST"])
 
@@ -185,7 +185,8 @@ class WebUILayoutTests(unittest.TestCase):
                      file_count=1, entry_count=20,
                      files=[dict(path="fixture.json", success=True, entry_count=20, error="")])
         from services.comment_overlay import OverlaySettings
-        data = dict(obs_settings=OverlaySettings().to_dict(), obs_defaults=OverlaySettings().to_dict(), config_loaded=True, legacy_configured=True, error_message=None,
+        from services.alert_service import AlertSettings
+        data = dict(alert_settings=AlertSettings().to_dict(), obs_settings=OverlaySettings().to_dict(), obs_defaults=OverlaySettings().to_dict(), config_loaded=True, legacy_configured=True, error_message=None,
                     app_version="1.5.0", control_csrf="fixture", public_configured=True,
                     config_path="/fixture/config.json", backup_path="/fixture/config.json.backup",
                     save_result=None, connection_result=None,
@@ -216,7 +217,7 @@ class WebUILayoutTests(unittest.TestCase):
         import re
         html = self.render()
         panels = re.findall(r'data-panel="([^"]+)"', html)
-        self.assertEqual(panels, ["home", "engine", "voice", "speech", "music", "obs", "dictionary", "system"])
+        self.assertEqual(panels, ["home", "engine", "voice", "speech", "music", "obs", "alerts", "dictionary", "system"])
         self.assertEqual(re.findall(r'data-nav="([^"]+)"', html), panels)
         ids = re.findall(r'\bid="([^"]+)"', html)
         self.assertEqual(len(ids), len(set(ids)))
@@ -229,7 +230,7 @@ class WebUILayoutTests(unittest.TestCase):
     def test_save_and_connection_results_return_to_right_panel(self):
         for endpoint, panel in (("check_engine", "engine"), ("save_engine_settings", "engine"),
                                 ("save_voice_profile", "voice"), ("save_speech_settings", "speech"),
-                                ("save_dictionary_settings", "dictionary"), ("save_music_settings", "music"), ("save_obs_settings", "obs"), ("save_twitch_settings", "system")):
+                                ("save_dictionary_settings", "dictionary"), ("save_music_settings", "music"), ("save_obs_settings", "obs"), ("save_alert_settings", "alerts"), ("save_twitch_settings", "system")):
             with self.subTest(endpoint=endpoint):
                 html = self.render(endpoint, save_result=dict(success=False, message="fixture result"))
                 self.assertIn(f'data-initial-panel="{panel}"', html)
@@ -263,7 +264,8 @@ class WebUILayoutTests(unittest.TestCase):
             "save-dictionary-settings": ("game_dictionary",),
             "save-music-settings": ("music_player", "music_enabled", "music_obs_enabled", "music_artwork_enabled", "music_online_artwork"),
             "save-twitch-settings": ("channel", "redirect_uri"),
-            "save-obs-settings": ("obs_csrf", "max_comments", "duration", "font_size", "opacity", "theme", "highlight"),
+            "save-alert-settings": ("alert_csrf", "enabled", "display", "chime", "speech"),
+            "save-obs-settings": ("obs_csrf", "max_comments", "duration", "font_size", "opacity", "theme", "highlight", "width_mode", "alignment", "normal_width", "expanded_width", "transition_ms", "music_emphasis_seconds", "alert_emphasis_seconds"),
         }.items():
             form = re.search(r'<form\b[^>]*action="/' + endpoint + r'"[^>]*>(.*?)</form>', html, re.S)
             self.assertIsNotNone(form, endpoint)

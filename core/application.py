@@ -11,6 +11,7 @@ from audio.audio_engine import AudioEngine
 from audio.factory import create_audio_output
 from core.logger import setup_logger
 from services.dictionary_manager import DictionaryManager
+from services.alert_service import AlertService
 from services.speech_policy import SpeechPolicy
 from services.voice_profile_manager import VoiceProfileManager
 from speech.queue import SpeechQueue
@@ -33,6 +34,7 @@ class Application:
         self.voice_profiles = VoiceProfileManager(config)
         self.policy = SpeechPolicy(config.speech)
         self.queue = SpeechQueue()
+        self.alerts = AlertService(config.alerts, self.queue, overlay, self.logger)
 
         self.tts = self._create_tts_manager()
         self.audio = self._create_audio_engine()
@@ -53,7 +55,7 @@ class Application:
             self.dictionary,
             self.policy,
             login=login,
-            overlay=overlay,
+            overlay=overlay, alerts=self.alerts,
         )
 
         self.public = config.public_client_id is not None

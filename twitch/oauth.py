@@ -15,6 +15,8 @@ import time
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
+from services.alert_service import ALERT_SCOPES
+
 import aiohttp
 
 
@@ -265,7 +267,7 @@ class TwitchOAuthClient:
         self,
         client_id: str,
         session: aiohttp.ClientSession,
-        *, music_posting: bool = False,
+        *, music_posting: bool = False, alert_notifications: bool = False,
     ):
         if (
             not isinstance(client_id, str)
@@ -277,7 +279,8 @@ class TwitchOAuthClient:
 
         self.client_id = client_id.strip()
         self.session = session
-        self.requested_scopes = TWITCH_SCOPES + ((MUSIC_WRITE_SCOPE,) if music_posting is True else ())
+        self.requested_scopes = (TWITCH_SCOPES + ((MUSIC_WRITE_SCOPE,) if music_posting is True else ())
+                                 + (ALERT_SCOPES if alert_notifications is True else ()))
 
         self.timeout = aiohttp.ClientTimeout(
             total=HTTP_TIMEOUT_SECONDS,

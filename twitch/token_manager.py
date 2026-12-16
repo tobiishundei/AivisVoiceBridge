@@ -393,6 +393,9 @@ class TokenManager:
             return None
         return token.user_id, token.generation
 
+    def has_chat_scope(self, scope):
+        return self.chat_identity() is not None and (scope is None or scope in self._applied_token.scopes)
+
     def can_write_chat(self) -> bool:
         """Only a currently applied, validated and durably saved token may send."""
         return self.chat_identity() is not None and MUSIC_WRITE_SCOPE in self._applied_token.scopes

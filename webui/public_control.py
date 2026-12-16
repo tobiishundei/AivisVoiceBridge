@@ -1,5 +1,6 @@
 """Local Web UI controller. All live auth and audio operations share one owner loop."""
 import asyncio
+from concurrent.futures import TimeoutError as FutureTimeout
 import logging
 import os
 import re
@@ -84,6 +85,8 @@ class PublicControl:
         self._music_overlay_state = None
         self._music_permission = None
         self._audio_backend = None
+        self._alerts = None
+        self._alert_states = {}
         self._login = None
         self._cancel = False
         self._closing = False
@@ -96,11 +99,12 @@ class PublicControl:
             view = dict(phase=phase, message=self._message, receiving=self._receiving,
                         login_live=self._login, code=self._code if remaining else None,
                         music_state=self._music_state, music_permission=self._music_permission,
-                        music_overlay_state=self._music_overlay_state,
+                        music_overlay_state=self._music_overlay_state, alert_states=dict(self._alert_states),
                         seconds=remaining if self._code else 0, fenced=self._fenced)
             owner = self._lease is not None
         overlay = self.overlay.snapshot()
-        view.update(overlay_running=overlay["running"], overlay_synchronized=overlay["synchronized"])
+        view.update(overlay_running=overlay["running"], overlay_synchronized=overlay["synchronized"],
+                    alert_history=self.overlay.alert_history())
         saved = saved_status(self.root)
         try:
             external = not owner and runtime_busy(self.root)
@@ -116,6 +120,24 @@ class PublicControl:
             backend = self._audio_backend if self._phase == "running" else None
         level = backend.level_snapshot() if backend is not None else None
         return {"available": level is not None, "level": level if level is not None else 0.0}
+
+    def test_alert(self, event):
+        with self._lock:
+            if self._phase != "running" or self._alerts is None or self._loop is None:
+                raise ControlError("先に読み上げを開始してください。")
+            coroutine = self._alerts.test(event)
+            try:
+                future = asyncio.run_coroutine_threadsafe(coroutine, self._loop)
+            except RuntimeError:
+                coroutine.close()
+                raise ControlError("読み上げを開始し直してください。") from None
+        try:
+            if not future.result(timeout=2):
+                raise ControlError("通知を表示できませんでした。")
+        except FutureTimeout:
+            future.cancel()
+            raise ControlError("通知の結果を確認できません。") from None
+        return True
 
     def repair_permissions(self, expected_mode):
         # Confirmation is checked by the Web API before arriving here.
@@ -139,7 +161,7 @@ class PublicControl:
 
     def launch(self, action):
         from core.config import public_client_id
-        if action not in ("authorize", "authorize_music", "start", "disconnect"):
+        if action not in ("authorize", "authorize_music", "authorize_alerts", "authorize_all", "start", "disconnect"):
             raise ControlError("操作を確認してください。")
         with self._lock:
             if self._closing or self._fenced or self._lease is not None:
@@ -155,13 +177,14 @@ class PublicControl:
             except Exception:
                 raise ControlError("起動ロックの保存先を確認してください。") from None
             self._lease = lease
-            self._phase = {"authorize": "authorizing", "authorize_music": "authorizing", "start": "starting", "disconnect": "disconnecting"}[action]
+            self._phase = {"authorize": "authorizing", "authorize_music": "authorizing", "authorize_alerts": "authorizing", "authorize_all": "authorizing", "start": "starting", "disconnect": "disconnecting"}[action]
             self._message = ""
             self._cancel = False
             self._code = None
             self._login = None
             self._receiving = False
             self._music_state = self._music_permission = self._music_overlay_state = None
+            self._alert_states = {}
             self._thread = threading.Thread(target=self._run, args=(action,), name="AVB-WebControl")
             try:
                 self._thread.start()
@@ -240,11 +263,12 @@ class PublicControl:
         else:
             client = PublicChatClient(None if action == "disconnect" else public_client_id(),
                                       logging.getLogger("AivisVoiceBridge.WebAuth"), None,
-                                      login=action in ("authorize", "authorize_music"),
-                                      authorize_music=action == "authorize_music")
+                                      login=action in ("authorize", "authorize_music", "authorize_alerts", "authorize_all"),
+                                      authorize_music=action in ("authorize_music", "authorize_all"),
+                                      authorize_alerts=action in ("authorize_alerts", "authorize_all"))
             holder.append(client)
         client.save_retry_prompt = lambda: self._wait_retry(client)
-        if action in ("authorize", "authorize_music"):
+        if action in ("authorize", "authorize_music", "authorize_alerts", "authorize_all"):
             await client.prepare(on_prompt=self._prompt)
         elif action == "disconnect":
             await client.disconnect_saved_local()
@@ -255,6 +279,7 @@ class PublicControl:
             with self._lock:
                 if not self._cancel:
                     self._audio_backend = backend if isinstance(backend, PersistentAudioOutput) else None
+                    self._alerts = application.alerts
                     self._phase = "running"
             task = asyncio.create_task(application.wait())
             try:
@@ -262,12 +287,14 @@ class PublicControl:
                     live = client.connection_snapshot()
                     status = client._manager.get_status()
                     music_permission = client.music_permission()
+                    alert_states = client.alert_status()
                     music_state = application.music.state if application.music is not None else "disabled"
                     music_overlay_state = application.music.overlay_state if application.music is not None else "disabled"
                     with self._lock:
                         self._receiving = bool(live)
                         self._login = status.login
                         self._music_permission = music_permission
+                        self._alert_states = alert_states
                         self._music_state = music_state
                         self._music_overlay_state = music_overlay_state
                     await asyncio.wait({task}, timeout=0.5)
@@ -292,6 +319,8 @@ class PublicControl:
             await task
             message = {"authorize": "Twitch認証を確認し保存しました。",
                        "authorize_music": "Twitch認証と楽曲投稿権限を確認し保存しました。",
+                       "authorize_alerts": "Twitch認証と配信イベント権限を確認し保存しました。",
+                       "authorize_all": "Twitch認証・楽曲投稿・配信イベント権限を確認し保存しました。",
                        "disconnect": "このPCの新しい認証情報を解除しました。",
                        "start": "読み上げを終了しました。"}[action]
         except asyncio.CancelledError:
@@ -307,6 +336,8 @@ class PublicControl:
                 self._receiving = False
                 self._music_permission = self._music_state = self._music_overlay_state = None
                 self._audio_backend = None
+                self._alerts = None
+                self._alert_states = {}
                 self._login = None
                 self._phase = "stopping"
             self.overlay.end()

@@ -40,3 +40,22 @@
 .avb-obs .obs-music-body {display:flex;gap:10px;align-items:center}
 .avb-obs .obs-music-art {width:clamp(48px,calc(var(--obs-font) * 3.5),112px);aspect-ratio:1;object-fit:cover;border-radius:5px;flex-shrink:0}
 .avb-obs .obs-music-text {min-width:0;flex:1}
+
+/* Keep the source viewport fixed; only individual cards change width. */
+.avb-obs[data-width-mode="expand"] .obs-card {
+    box-sizing:border-box;align-self:flex-start;
+    width:min(100%,var(--obs-normal-width));
+    transition:width var(--obs-width-transition) ease;
+}
+.avb-obs[data-width-mode="expand"][data-alignment="right"] .obs-card {align-self:flex-end}
+.avb-obs[data-width-mode="expand"] .obs-card.expanded {width:min(100%,var(--obs-expanded-width))}
+.avb-obs .obs-card.obs-music.emphasis {border-color:#d8b4fe}
+.avb-obs .obs-card.obs-alert {border-left-color:#fbbf24}
+.avb-obs .obs-card.obs-alert.emphasis {border-color:#fbbf24;background:rgba(65,45,16,var(--obs-active-alpha))}
+.avb-obs .obs-alert-label {font-weight:700;color:#fbbf24;font-size:calc(var(--obs-font) * .76);margin-bottom:4px}
+.avb-obs .obs-alert-name {font-weight:650}
+.avb-obs[data-theme="light"] .obs-card.obs-music.emphasis {border-color:#7e22ce}
+.avb-obs[data-theme="light"] .obs-card.obs-alert {border-left-color:#b45309}
+.avb-obs[data-theme="light"] .obs-card.obs-alert.emphasis {border-color:#b45309;background:rgba(254,243,199,var(--obs-active-alpha))}
+.avb-obs[data-theme="light"] .obs-alert-label {color:#92400e}
+@media(prefers-reduced-motion:reduce) {.avb-obs[data-width-mode="expand"] .obs-card {transition:none}}

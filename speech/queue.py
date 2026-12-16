@@ -6,6 +6,7 @@ SpeechWorker が順番に取り出して読み上げる。
 """
 
 import asyncio
+import itertools
 
 from models.chat_message import ChatMessage
 
@@ -16,21 +17,22 @@ class SpeechQueue:
     """
 
     def __init__(self):
-        self._queue: asyncio.Queue[ChatMessage] = asyncio.Queue()
+        self._queue = asyncio.PriorityQueue()
+        self._sequence = itertools.count()
 
     async def put(self, message: ChatMessage):
         """
         読み上げ待ちメッセージをキューへ追加する。
         """
 
-        await self._queue.put(message)
+        await self._queue.put((0 if message.notification else 1, next(self._sequence), message))
 
     async def get(self) -> ChatMessage:
         """
         次に読み上げるメッセージをキューから取り出す。
         """
 
-        return await self._queue.get()
+        return (await self._queue.get())[2]
 
     def task_done(self):
         """

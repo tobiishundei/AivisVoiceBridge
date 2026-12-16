@@ -104,6 +104,15 @@ class SpeechWorker:
         1件のチャットメッセージを音声合成して出力する。
         """
 
+        if message.notification:
+            if message.notification_chime:
+                from services.alert_service import notification_chime
+                try:
+                    await self.audio.output(notification_chime())
+                except Exception:
+                    self.logger.warning("通知音を再生できませんでした。")
+            if not message.notification_speech:
+                return
         self._log_message(message)
 
         profile = self.voice_profiles.get_profile(

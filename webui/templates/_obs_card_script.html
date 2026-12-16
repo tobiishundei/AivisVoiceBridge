@@ -10,17 +10,45 @@ function renderObsCards(container, state, settings, imageSource = () => null) {
     container.style.setProperty("--obs-font",font+"px");
     container.style.setProperty("--obs-alpha",String(alpha));
     container.style.setProperty("--obs-active-alpha",String(alpha === 0 ? 0 : Math.min(1,alpha + .07)));
+    container.dataset.widthMode = settings.width_mode === "expand" ? "expand" : "full";
+    container.dataset.alignment = settings.alignment === "right" ? "right" : "left";
+    const normal = bounded(settings.normal_width,150,1200,300);
+    const expanded = Math.max(normal,bounded(settings.expanded_width,150,1200,350));
+    container.style.setProperty("--obs-normal-width",normal+"px");
+    container.style.setProperty("--obs-expanded-width",expanded+"px");
+    container.style.setProperty("--obs-width-transition",bounded(settings.transition_ms,0,1000,250)+"ms");
+    const emphasis = new Set(Array.isArray(state.emphasis_ids) ? state.emphasis_ids : []);
     const rows = state.running && Array.isArray(state.comments) ? state.comments.slice(0,12) : [];
     let visible = rows.slice(-count);
     const active = rows.find(row => row.id === state.active_id);
     if (active && !visible.some(row => row.id === active.id)) {
         visible = [active,...(count > 1 ? visible.slice(-(count-1)) : [])];
     }
-    const fragment = document.createDocumentFragment();
+    const existing = new Map(Array.from(container.children).map(card => [card.dataset.rowId,card]));
+    const wanted = [];
     for (const row of visible) {
-        const card = document.createElement("article");
+        const card = existing.get(row.id) || document.createElement("article");
+        const fresh = !existing.has(row.id);
+        card.dataset.rowId = row.id;
+        wanted.push(card);
+        const playing = row.id === state.active_id;
+        const emphasized = emphasis.has(row.id);
+        const kind = row.kind === "music" ? " obs-music" : row.kind === "alert" ? " obs-alert" : "";
+        card.className = "obs-card" + kind + (playing ? " active" : "") + (emphasized ? " emphasis" : "") + (playing || emphasized ? " expanded" : "");
+        // Existing cards keep their DOM identity. Inserting an expanded card at
+        // normal width first also animates music and alert arrivals.
+        if (fresh && (playing || emphasized)) {
+            card.classList.remove("expanded");
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+                if (card.isConnected && (card.classList.contains("active") || card.classList.contains("emphasis"))) card.classList.add("expanded");
+            }));
+        }
+        const src = row.kind === "music" ? imageSource(row) : null;
+        const signature = JSON.stringify([row,playing,theme,src]);
+        if (card.dataset.signature === signature) continue;
+        card.dataset.signature = signature;
+        card.replaceChildren();
         if (row.kind === "music") {
-            card.className = "obs-card obs-music";
             const label = document.createElement("div");
             label.className = "obs-music-label";
             label.textContent = "♪ Now Playing";
@@ -33,7 +61,6 @@ function renderObsCards(container, state, settings, imageSource = () => null) {
             card.append(label);
             const body = document.createElement("div");
             body.className = "obs-music-body";
-            const src = imageSource(row);
             if (src) {
                 const img = document.createElement("img");
                 img.className = "obs-music-art";
@@ -48,11 +75,21 @@ function renderObsCards(container, state, settings, imageSource = () => null) {
             if (detail.textContent) text.append(detail);
             body.append(text);
             card.append(body);
-            fragment.append(card);
             continue;
         }
-        const playing = row.id === state.active_id;
-        card.className = "obs-card" + (playing ? " active" : "");
+        if (row.kind === "alert") {
+            const label = document.createElement("div");
+            label.className = "obs-alert-label";
+            label.textContent = (row.test ? "テスト通知 · " : "") + row.label;
+            const name = document.createElement("div");
+            name.className = "obs-message obs-alert-name";
+            name.textContent = row.name;
+            const message = document.createElement("div");
+            message.className = "obs-message";
+            message.textContent = row.text;
+            card.append(label,name,message);
+            continue;
+        }
         const head = document.createElement("div");
         head.className = "obs-card-head";
         const name = document.createElement("span");
@@ -70,16 +107,29 @@ function renderObsCards(container, state, settings, imageSource = () => null) {
         text.className = "obs-message";
         text.textContent = row.text;
         card.append(head,text);
-        fragment.append(card);
     }
-    container.replaceChildren(fragment);
+    const keep = new Set(wanted);
+    for (const card of Array.from(container.children)) if (!keep.has(card)) card.remove();
+    wanted.forEach((card,index) => {
+        if (container.children[index] !== card) container.insertBefore(card,container.children[index] || null);
+    });
     // Count is an upper bound. Never push the currently playing comment
     // outside a small OBS viewport; drop the oldest nonactive card first.
-    if (container.clientHeight > 0) {
+    function fitViewport() {
+        if (container.clientHeight <= 0) return;
         while (container.children.length > 1 && container.scrollHeight > container.clientHeight + 1) {
-            const old = Array.from(container.children).find(child => !child.classList.contains("active"));
+            const removable = Array.from(container.children).filter(child => !child.classList.contains("active"));
+            const old = removable.find(child => !child.classList.contains("emphasis")) || removable[0];
             if (!old) break;
             old.remove();
         }
     }
+    // Width changes can also change line breaks and card height.
+    if (!container.dataset.fitListener) {
+        container.addEventListener("transitionend",event => {
+            if (event.propertyName === "width") fitViewport();
+        });
+        container.dataset.fitListener = "1";
+    }
+    fitViewport();
 }
