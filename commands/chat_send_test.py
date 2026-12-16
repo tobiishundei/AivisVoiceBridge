@@ -12,11 +12,11 @@ async def main():
     await app.start()
 
     try:
-        await app.client.send_chat_message(
+        sent = await app.client.send_chat_message(
             "AivisVoiceBridgeのチャット送信テストです。"
         )
 
-        print("メッセージ送信成功")
+        print("メッセージ送信成功" if sent else "メッセージ送信未確認")
 
     finally:
         await app.stop()

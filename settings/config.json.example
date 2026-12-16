@@ -1,5 +1,9 @@
 {
   "game_dictionary": "minecraft",
+  "music": {
+    "player": "",
+    "enabled": false
+  },
   "tts": {
     "backend": "aivis"
   },

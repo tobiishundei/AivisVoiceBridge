@@ -1,4 +1,4 @@
-"""Public OAuthの受信専用クライアント。認証・キュー操作はアプリ側で直列化する。"""
+"""Public OAuth chat; optional text-only music sending, serialized with maintenance."""
 
 import asyncio
 from collections import OrderedDict
@@ -14,6 +14,7 @@ from twitch.auth_state import (
 )
 from twitch.managed_eventsub import ChatEventSub, ManagedEventSubShutdownError
 from twitch.oauth import TwitchOAuthClient
+from music.music_monitor import MUSIC_PREFIX, MAX_MESSAGE_LENGTH
 from twitch.public_twitch import PublicTwitch
 from twitch.token_manager import TokenManager
 from twitch.twitch_client import TwitchAuthenticationError
@@ -55,13 +56,16 @@ def _explain(status):
 
 
 class PublicChatClient:
-    """One manager, one active socket, one owner loop. No outbound chat."""
+    """One manager, one active socket, one owner loop."""
 
-    def __init__(self, client_id, logger, chat_handler, *, login=False):
+    def __init__(self, client_id, logger, chat_handler, *, login=False, authorize_music=False, music_enabled=False):
         self._client_id = client_id
         self._logger = logger
         self._handler = chat_handler
         self._login = login
+        self._authorize_music = authorize_music is True
+        self._music_enabled = music_enabled is True
+        self._api_operation = asyncio.Lock()
         self._root_fd = None
         self._session = None
         self._api = None
@@ -106,7 +110,7 @@ class PublicChatClient:
             self._session = aiohttp.ClientSession(trust_env=False)
             async with asyncio.timeout(45):
                 self._api = await PublicTwitch(self._client_id)
-            oauth = TwitchOAuthClient(self._client_id, self._session)
+            oauth = TwitchOAuthClient(self._client_id, self._session, music_posting=self._authorize_music)
 
         async def apply_access_token(token):
             if local_only:
@@ -160,10 +164,55 @@ class PublicChatClient:
                 identity = await self._recover_access(status)
             # The OAuth validation already returned the authenticated ID.
             self._user_id = identity[0]
+            if self._handler is not None:
+                self._handler.music_sender_id = self._user_id
+            if self._authorize_music and not self._manager.can_write_chat():
+                raise TwitchAuthenticationError("読み取り認証は確認できましたが、楽曲投稿権限がありません。投稿権限付きで再認証してください。")
         except TwitchAuthenticationError:
             raise
         except Exception:
             raise TwitchAuthenticationError("Twitch認証を開始できませんでした。") from None
+
+    def music_posting_available(self):
+        return bool(self._music_enabled and self.music_permission() and self.connection_snapshot())
+
+    def music_permission(self):
+        return bool(self._manager is not None and not self._stopping
+                    and self._manager.can_write_chat())
+
+    async def send_music_message(self, message):
+        # Direct Helix request: the SDK adapter intentionally retains only
+        # read scope and never refreshes. Use its current access token only
+        # after the manager validates the optional write grant.
+        if (not isinstance(message, str) or not message.startswith(MUSIC_PREFIX)
+                or len(message) > MAX_MESSAGE_LENGTH):
+            return False
+        async with self._api_operation:
+            if not self.music_posting_available():
+                return False
+            identity = self._manager.chat_identity()
+            if identity is None or identity[0] != self._user_id:
+                return False
+            token = self._api.get_user_auth_token()
+            if not isinstance(token, str) or not token:
+                return False
+            try:
+                async with self._session.post(
+                    "https://api.twitch.tv/helix/chat/messages",
+                    headers={"Authorization": f"Bearer {token}", "Client-Id": self._client_id},
+                    json={"broadcaster_id": self._user_id, "sender_id": self._user_id,
+                          "message": message},
+                    timeout=aiohttp.ClientTimeout(total=10), allow_redirects=False,
+                ) as response:
+                    if response.status != 200:
+                        return False
+                    result = await response.json()
+                    data = result.get("data") if isinstance(result, dict) else None
+                    return (isinstance(data, list) and len(data) == 1
+                            and isinstance(data[0], dict) and data[0].get("is_sent") is True)
+            except (aiohttp.ClientError, TimeoutError, ValueError, UnicodeError):
+                # No retry: a timeout may mean the post already reached Twitch.
+                return False
 
     def _accepts(self, socket):
         if self._stopping or socket is not self._socket or socket.problem:
@@ -268,15 +317,17 @@ class PublicChatClient:
         due = loop.time()
         while not self._stopping:
             if self._socket.problem:
-                await self._repair(self._socket.problem)
+                async with self._api_operation:
+                    await self._repair(self._socket.problem)
             if loop.time() >= due:
-                before = self._manager.get_status().generation
-                status = await self._manager.maintain()
-                if status.generation == before:
-                    await self._recover_access(status)
-                else:
-                    # A rotation already took place. Never refresh twice in one step.
-                    self._check_identity()
+                async with self._api_operation:
+                    before = self._manager.get_status().generation
+                    status = await self._manager.maintain()
+                    if status.generation == before:
+                        await self._recover_access(status)
+                    else:
+                        # A rotation already took place. Never refresh twice in one step.
+                        self._check_identity()
                 due = loop.time() + 1.0
                 continue
             try:

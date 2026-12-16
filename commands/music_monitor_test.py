@@ -5,7 +5,8 @@ from music.music_monitor import (
 
 
 def main():
-    music = get_playing_music()
+    from core.config import load_audio_config
+    music = get_playing_music(load_audio_config().music_player)
 
     if music is None:
         print("再生中の音楽が見つかりません。")

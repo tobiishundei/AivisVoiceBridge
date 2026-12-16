@@ -67,7 +67,6 @@ class PublicChatTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(application, "setup_logger", return_value=self.log))
         self.enterContext(patch.object(application, "create_tts_engine_manager", return_value=self.tts))
         self.enterContext(patch.object(application, "create_audio_output", return_value=self.audio))
-        self.music = self.enterContext(patch.object(application, "MusicService"))
         self.validation = TokenValidation(CLIENT, "12", "test", TWITCH_SCOPES, 7200)
         self.oauth = Obj(
             client_id=CLIENT,
@@ -124,6 +123,64 @@ class PublicChatTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(app.stop)
         return app
 
+    async def test_music_posting_scope_gate_response_and_speech_filter(self):
+        from twitch.oauth import MUSIC_WRITE_SCOPE
+        from music.music_monitor import MUSIC_PREFIX
+        self.config.music_enabled = True
+        self.config.music_player = "mpv"
+        self.oauth.validate_token.return_value = TokenValidation(
+            CLIENT, "12", "test", TWITCH_SCOPES + (MUSIC_WRITE_SCOPE,), 7200)
+        app = self.app()
+        with patch("music.music_service.get_playing_music", return_value=None):
+            await app.start()
+            self.assertIsNotNone(app.music)
+            self.assertTrue(app.client.music_permission())
+            self.assertTrue(app.client.music_posting_available())
+            self.api.get_user_auth_token.return_value = "test-a"
+            response = Obj(status=200, json=AsyncMock(return_value={"data": [{"is_sent": True}]}))
+            request = Mock()
+            request.__aenter__ = AsyncMock(return_value=response)
+            request.__aexit__ = AsyncMock(return_value=False)
+            msg = MUSIC_PREFIX + "Fixture"
+            with patch.object(app.client._session, "post", return_value=request) as post:
+                self.assertTrue(await app.client.send_music_message(msg))
+                self.assertEqual(post.call_args.kwargs["json"],
+                    {"broadcaster_id": "12", "sender_id": "12", "message": msg})
+                self.assertFalse(post.call_args.kwargs["allow_redirects"])
+                response.json.return_value = {"data": [{"is_sent": False}]}
+                self.assertFalse(await app.client.send_music_message(msg))
+                self.assertFalse(await app.client.send_music_message("ordinary"))
+                app.client._music_enabled = False
+                self.assertFalse(await app.client.send_music_message(msg))
+                self.assertEqual(post.call_count, 2)
+            with patch.object(app.queue, "put", new_callable=AsyncMock) as queue:
+                own = event("music", msg)
+                own.event.chatter_user_id = "12"
+                await app.client._dispatch(app.client._socket, own)
+                queue.assert_not_awaited()
+                ordinary = event("ordinary", "こんにちは")
+                ordinary.event.chatter_user_id = "12"
+                await app.client._dispatch(app.client._socket, ordinary)
+                await app.client._dispatch(app.client._socket, event("other", msg))
+                self.assertEqual(queue.await_count, 2)
+            await app.stop()
+
+    async def test_read_only_permission_and_explicit_music_authorize_route(self):
+        app = self.app()
+        await app.start()
+        self.assertFalse(app.client.music_permission())
+        self.assertFalse(app.client.music_posting_available())
+        await app.stop()
+        from webui import app as web
+        headers = {"X-AVB-CSRF": web.CONTROL_CSRF, "Origin": "http://localhost"}
+        with patch.object(web.control, "launch") as launch, web.app.test_client() as client:
+            self.assertEqual(client.post("/api/public/action", headers=headers,
+                json={"action": "authorize_music"}).status_code, 400)
+            launch.assert_not_called()
+            self.assertEqual(client.post("/api/public/action", headers=headers,
+                json={"action": "authorize_music", "confirm": True}).status_code, 202)
+            launch.assert_called_once_with("authorize_music")
+
     async def test_modes_and_no_legacy_fallback(self):
         with patch("sys.argv", ["main.py"]):
             self.assertTrue(main.parse_args().twitch_public)
@@ -152,11 +209,11 @@ class PublicChatTests(unittest.IsolatedAsyncioTestCase):
         self.tty.assert_not_called()
         self.oauth.request_device_code.assert_not_awaited()
         self.audio.start.assert_not_awaited()
-        self.music.assert_not_called()
+        self.assertIsNone(app.music)
         self.assertEqual(self.subs, [])
         legacy = application.Application(config._make_config(self.original))
         self.assertIsInstance(legacy.client, TwitchClient)
-        self.music.assert_called_once()
+        self.assertIsNone(legacy.music)
 
     async def test_release_default_and_audio_without_twitch_settings(self):
         # A release Client ID is sufficient; no environment variables or old
@@ -191,7 +248,7 @@ class PublicChatTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("USER-CODE", str(self.terminal.write.call_args_list))
         self.assertNotIn("test-private", str(self.terminal.write.call_args_list))
         self.assertNotIn("USER-CODE", raw.getvalue() + str(self.log.mock_calls))
-        self.music.assert_not_called()
+        self.assertIsNone(app.music)
         socket, channel, user, callback, worker = self.subs[0]
         self.assertEqual((channel, user), ("12", "12"))
         self.assertIs(self.owner, asyncio.get_running_loop())

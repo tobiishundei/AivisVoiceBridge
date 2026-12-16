@@ -7,6 +7,7 @@ Twitch固有のイベントデータをアプリ内部の ChatMessage に変換�
 
 from filters.text_filter import TextFilter
 from models.chat_message import ChatMessage
+from music.music_monitor import is_automatic_music_message
 
 
 class ChatHandler:
@@ -26,11 +27,15 @@ class ChatHandler:
         self.dictionary = dictionary
         self.policy = policy
         self.filter = TextFilter()
+        self.music_sender_id = None
 
     async def on_chat(self, data):
         """
         Twitch EventSub のチャットメッセージイベントを処理する。
         """
+
+        if is_automatic_music_message(data.event, self.music_sender_id):
+            return
 
         message = self._create_message(
             data.event

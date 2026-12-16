@@ -10,6 +10,8 @@ from pathlib import Path
 from twitchAPI.eventsub.websocket import EventSubWebsocket
 from twitchAPI.helper import first
 from twitchAPI.twitch import Twitch
+from twitchAPI.type import AuthScope
+from music.music_monitor import MUSIC_PREFIX, MAX_MESSAGE_LENGTH
 
 from core.config import (
     Config,
@@ -41,6 +43,7 @@ def create_twitch_client(config, logger, queue, dictionary, policy, *, login=Fal
         return PublicChatClient(
             config.public_client_id, logger,
             ChatHandler(logger, queue, dictionary, policy), login=login,
+            music_enabled=config.music_enabled,
         )
     if login:
         raise TwitchAuthenticationError("--twitch-login には --twitch-public が必要です。")
@@ -261,7 +264,21 @@ class TwitchClient:
             f"User ID      : {self.user.id}"
         )
 
+        self.chat_handler.music_sender_id = str(self.user.id)
         self._save_auth_status()
+
+    def music_posting_available(self):
+        return (self.config.music_enabled and self.twitch is not None and self.user is not None
+                and AuthScope.USER_WRITE_CHAT in self.config.scopes)
+
+    async def send_music_message(self, message):
+        if (not self.music_posting_available() or not isinstance(message, str)
+                or not message.startswith(MUSIC_PREFIX) or len(message) > MAX_MESSAGE_LENGTH):
+            return False
+        try:
+            return await self.send_chat_message(message)
+        except Exception:
+            return False
 
     async def send_chat_message(self, message: str):
         """
@@ -273,12 +290,10 @@ class TwitchClient:
                 "Twitch client is not connected."
             )
 
-        await self.twitch.send_chat_message(
+        result = await self.twitch.send_chat_message(
             broadcaster_id=self.user.id,
             sender_id=self.user.id,
             message=message,
         )
 
-        self.logger.info(
-            f"Chat message sent: {message}"
-        )
+        return getattr(result, "is_sent", False) is True

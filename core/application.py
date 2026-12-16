@@ -55,10 +55,8 @@ class Application:
 
         self.public = config.public_client_id is not None
         self._worker_started = False
-        self.music = None if self.public else MusicService(
-            self.client,
-            self.logger,
-        )
+        self.music = (MusicService(self.client, self.logger, config.music_player)
+                      if config.music_enabled and config.music_player else None)
 
     def _create_dictionary(self):
         """
@@ -129,12 +127,17 @@ class Application:
             # The owner no longer dispatches chat. Silence playback before any
             # delayed shutdown for an unsaved refresh response.
             try:
-                await self._stop_worker()
+                if self.music is not None:
+                    await self.music.stop()
             finally:
-                await self.client.stop()
+                try:
+                    await self._stop_worker()
+                finally:
+                    await self.client.stop()
         else:
             try:
-                await self.music.stop()
+                if self.music is not None:
+                    await self.music.stop()
             finally:
                 try:
                     await self.client.stop()

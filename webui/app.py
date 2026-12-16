@@ -16,6 +16,7 @@ from flask import Flask, Response, jsonify, render_template, request
 from werkzeug.serving import WSGIRequestHandler, make_server
 
 from core.config import public_client_id, TwitchConfigurationError
+from music.music_monitor import discover_players, get_music_metadata, format_music_message, selected_music_player, valid_player_name, music_posting_enabled
 from webui.public_control import PublicControl, ControlError
 from webui.instance import HOST, PORT, URL, WEB_LOCK, InstanceLease, InstanceBusy, identity
 
@@ -1423,6 +1424,8 @@ def render_index(
             backup_path=str(CONFIG_BACKUP_PATH),
             connection_result=connection_result,
             save_result=save_result,
+            music_player=selected_music_player(config),
+            music_enabled=music_posting_enabled(config),
             voice_profiles=voice_profiles,
             voice_profile_names=VOICE_PROFILE_NAMES,
             tts_backend_names=TTS_BACKEND_NAMES,
@@ -1596,7 +1599,9 @@ def public_action():
         return jsonify(message="操作を確認してください。"), 400
     action = payload.get("action")
     try:
-        if action in ("authorize", "start", "disconnect"):
+        if action in ("authorize", "authorize_music", "start", "disconnect"):
+            if action == "authorize_music" and payload.get("confirm") is not True:
+                return jsonify(message="楽曲投稿権限の追加確認が必要です。"), 400
             if action == "disconnect" and payload.get("confirm") is not True:
                 return jsonify(message="ローカル認証解除の確認が必要です。"), 400
             control.launch(action)
@@ -2192,6 +2197,46 @@ def save_twitch_settings():
                 ),
             }
         )
+
+@app.get("/api/music/players")
+def music_players():
+    if not control_request_valid():
+        return jsonify(message="操作画面を開き直してください。"), 403
+    return jsonify(discover_players())
+
+
+@app.get("/api/music/preview")
+def music_preview():
+    if not control_request_valid():
+        return jsonify(message="操作画面を開き直してください。"), 403
+    player = request.args.get("player", "")
+    if not valid_player_name(player):
+        return jsonify(message="プレイヤーを選択してください。"), 400
+    music = get_music_metadata(player)
+    if music is None:
+        return jsonify(available=False, message="選択したプレイヤーの楽曲情報を取得できません。再生状態を確認してください。")
+    return jsonify(available=True, music=music, preview=format_music_message(music))
+
+
+@app.post("/save-music-settings")
+def save_music_settings():
+    player = request.form.get("music_player", "")
+    enabled = request.form.get("music_enabled") == "on"
+    if (player and not valid_player_name(player)) or (enabled and not player):
+        return render_index(save_result={"success": False, "message": "プレイヤーの指定が正しくありません。"})
+    try:
+        config = load_config()
+        music = config.get("music")
+        if not isinstance(music, dict):
+            music = {}
+            config["music"] = music
+        music["player"] = player
+        music["enabled"] = enabled
+        save_config(config)
+        return render_index(save_result={"success": True, "message": "楽曲設定を保存しました。読み上げ開始時に反映されます。"})
+    except (FileNotFoundError, ValueError, OSError):
+        return render_index(save_result={"success": False, "message": "楽曲設定を保存できませんでした。"})
+
 
 @app.post("/save-dictionary-settings")
 def save_dictionary_settings():

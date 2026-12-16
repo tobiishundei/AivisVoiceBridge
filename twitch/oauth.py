@@ -20,10 +20,12 @@ import aiohttp
 
 AUTH_BASE_URL = "https://id.twitch.tv/oauth2"
 
-# Public mode only receives chat. Request the read permission only.
+# Read-only is the default; posting is an explicit additional permission.
 TWITCH_SCOPES = (
     "user:read:chat",
 )
+
+MUSIC_WRITE_SCOPE = "user:write:chat"
 
 DEVICE_GRANT_TYPE = (
     "urn:ietf:params:oauth:grant-type:device_code"
@@ -263,6 +265,7 @@ class TwitchOAuthClient:
         self,
         client_id: str,
         session: aiohttp.ClientSession,
+        *, music_posting: bool = False,
     ):
         if (
             not isinstance(client_id, str)
@@ -274,6 +277,7 @@ class TwitchOAuthClient:
 
         self.client_id = client_id.strip()
         self.session = session
+        self.requested_scopes = TWITCH_SCOPES + ((MUSIC_WRITE_SCOPE,) if music_posting is True else ())
 
         self.timeout = aiohttp.ClientTimeout(
             total=HTTP_TIMEOUT_SECONDS,
@@ -351,7 +355,7 @@ class TwitchOAuthClient:
             "device",
             data={
                 "client_id": self.client_id,
-                "scopes": " ".join(TWITCH_SCOPES),
+                "scopes": " ".join(self.requested_scopes),
             },
         )
 
@@ -439,7 +443,7 @@ class TwitchOAuthClient:
                         "token",
                         data={
                             "client_id": self.client_id,
-                            "scopes": " ".join(TWITCH_SCOPES),
+                            "scopes": " ".join(self.requested_scopes),
                             "device_code": authorization.device_code,
                             "grant_type": DEVICE_GRANT_TYPE,
                         },

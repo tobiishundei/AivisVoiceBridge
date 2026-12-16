@@ -221,6 +221,7 @@
         ("engine", "音声エンジン", "◉"),
         ("voice", "声・テスト読み上げ", "♪"),
         ("speech", "読み上げ設定", "☰"),
+        ("music", "楽曲情報", "♫"),
         ("dictionary", "辞書", "▤"),
         ("system", "システム", "⚙")
     ] %}
@@ -229,6 +230,7 @@
         "save_engine_settings": "engine",
         "save_voice_profile": "voice",
         "save_speech_settings": "speech",
+        "save_music_settings": "music",
         "save_dictionary_settings": "dictionary",
         "save_twitch_settings": "system"
     }.get(request.endpoint, "") %}
@@ -312,6 +314,7 @@
                 <div class="settings-row"><dt>読み上げ対象</dt><dd id="public-channel">—</dd></div>
                 <div class="settings-row"><dt>認証情報</dt><dd id="public-saved">確認中</dd></div>
                 <div class="settings-row"><dt>Twitch接続</dt><dd id="public-connection">確認中</dd></div>
+                <div class="settings-row"><dt>楽曲投稿権限</dt><dd id="public-music-permission">認証・起動後に確認</dd></div>
                 <div class="settings-row"><dt>音声出力</dt><dd>
                     <meter id="public-level" min="0" max="1" value="0" aria-label="音声出力レベル（目安）" style="width:min(100%, 220px); height:16px;"></meter>
                     <span id="public-level-status">停止中</span>
@@ -334,6 +337,7 @@
                 <button type="button" class="button" id="public-start" disabled>読み上げ開始</button>
                 <button type="button" class="button" id="public-stop" disabled>停止</button>
                 <button type="button" class="button button-secondary" id="public-authorize" disabled>認証する</button>
+                <button type="button" class="button button-secondary" id="public-authorize-music" disabled>楽曲投稿権限付きで認証</button>
                 <button type="button" class="button" id="public-repair" hidden disabled>保存先の権限を修正</button>
                 <button type="button" class="button" id="public-retry" hidden disabled>保存のみ再試行</button>
                 <button type="button" class="button" id="public-disconnect" disabled>このPCの認証を解除</button>
@@ -364,6 +368,10 @@
                             <span class="overview-title">読み上げ設定</span>
                             <span class="overview-value">最大 {{ speech_settings.max_length }} 文字 / 間隔 {{ speech_settings.cooldown }} 秒</span>
                         </a>
+                        <a class="overview-item" href="#panel-music">
+                            <span class="overview-title">楽曲情報</span>
+                            <span class="overview-value">{{ music_player if music_player else "プレイヤー未選択" }}</span>
+                        </a>
                         <a class="overview-item" href="#panel-dictionary">
                             <span class="overview-title">辞書</span>
                             <span class="overview-value">{{ dictionary_status.effective_entry_count }} 語{% if dictionary_status.has_errors %} · <span class="overview-alert">要確認</span>{% endif %}</span>
@@ -387,7 +395,7 @@
                 save_pending: "認証情報の保存待ち", blocked: "停止処理の確認が必要"
             };
             function buttons(enabled) {
-                for (const n of ["authorize","start","stop","retry","repair","disconnect"]) $(n).disabled = !enabled;
+                for (const n of ["authorize","authorize-music","start","stop","retry","repair","disconnect"]) $(n).disabled = !enabled;
             }
             function show(s) {
                 last = s;
@@ -409,6 +417,16 @@
                 $("seconds").textContent = s.code ? "（残り約 " + s.seconds + " 秒）" : "";
                 $("authorize").textContent = s.saved ? "再認証する" : "Twitchで認証";
                 $("authorize").disabled = posting || !idle || !configured || s.storage_error;
+                $("authorize-music").disabled = posting || !idle || !configured || s.storage_error;
+                $("music-permission").textContent = s.music_permission === true ? "利用可能" :
+                    s.music_permission === false ? "権限なし・確認中" : "認証・起動後に確認";
+                const musicStatus = document.getElementById("music-runtime-status");
+                if (musicStatus) {
+                    const labels = {disabled:"自動投稿は無効", waiting:"選択したプレイヤーの再生待ち",
+                        permission:"投稿権限・Twitch接続を確認してください", monitoring:"曲切り替えの監視中",
+                        posted:"楽曲情報を投稿しました", failed:"直前の投稿・取得を確認できません（同じ曲は再送しません）"};
+                    musicStatus.textContent = labels[s.music_state] || "読み上げ開始後に確認";
+                }
                 $("start").disabled = posting || !idle || !configured || !configLoaded || !s.saved || s.storage_error;
                 $("disconnect").disabled = posting || !idle || !s.saved || s.storage_error;
                 $("stop").textContent = s.phase === "authorizing" ? "認証をキャンセル" : "停止";
@@ -486,6 +504,10 @@
             $("authorize").onclick = () => {
                 if (!last || (last.saved && !window.confirm("同じアカウントで再認証しますか？"))) return;
                 send("authorize");
+            };
+            $("authorize-music").onclick = () => {
+                if (!last || !window.confirm("同じTwitchアカウントで、読み取り権限に加えて楽曲情報の文字投稿権限を許可しますか？")) return;
+                send("authorize_music", true);
             };
             $("start").onclick = () => send("start");
             $("stop").onclick = () => send("stop");
@@ -1036,6 +1058,51 @@
             </p>
         </section>
         </div>
+        <div id="panel-music" class="panel" data-panel="music" aria-label="楽曲情報">
+            <section class="card">
+                <div class="card-heading">
+                    <h2>楽曲情報の取得先</h2>
+                    <button type="button" class="button button-secondary small-button" id="music-refresh">プレイヤー一覧を更新</button>
+                </div>
+                <p class="form-help" style="margin-bottom:14px">playerctlで検出できるプレイヤーを選択します。選んだアプリ以外の楽曲情報へ自動で切り替わることはありません。</p>
+                <form method="post" action="{{ url_for('save_music_settings') }}">
+                    <div class="form-group">
+                        <label class="form-label" for="music-player">使用するプレイヤー</label>
+                        <select id="music-player" name="music_player" class="form-select">
+                            <option value="">選択しない</option>
+                            {% if music_player %}<option value="{{ music_player }}" selected>{{ music_player }}（保存済み）</option>{% endif %}
+                        </select>
+                        <p class="form-help" id="music-player-status" role="status">プレイヤー一覧を確認します。</p>
+                    </div>
+                    <div class="button-row">
+                        <label class="checkbox-label"><input type="checkbox" name="music_enabled" id="music-enabled" {% if music_enabled %}checked{% endif %}> 曲切り替え時にTwitchへ自動投稿する</label>
+                        <button type="submit" class="button button-save" id="music-save">楽曲設定を保存</button>
+                    </div>
+                </form>
+                <p class="form-help">ホームの「楽曲投稿権限付きで認証」が必要です。設定変更は次回の読み上げ開始時に反映されます。</p>
+                <p class="status" id="music-runtime-status" role="status">読み上げ開始後に確認</p>
+                <p class="notice">Twitchのシェアチャットを利用している場合、投稿は共有先にも表示されます。</p>
+                <p class="notice" id="music-install" hidden>Ubuntu: <span class="code-value">sudo apt install playerctl</span> ／ Fedora: <span class="code-value">sudo dnf install playerctl</span></p>
+            </section>
+            <section class="card">
+                <div class="card-heading">
+                    <h2>楽曲情報と投稿プレビュー</h2>
+                    <button type="button" class="button button-secondary small-button" id="music-preview-refresh">楽曲情報を再取得</button>
+                </div>
+                <div id="music-preview-status" class="status" role="status">プレイヤーを選択してください。</div>
+                <dl class="settings-list" id="music-metadata" hidden>
+                    <div class="settings-row"><dt>再生状態</dt><dd id="music-playback"></dd></div>
+                    <div class="settings-row"><dt>アーティスト</dt><dd id="music-artist"></dd></div>
+                    <div class="settings-row"><dt>曲名</dt><dd id="music-title"></dd></div>
+                    <div class="settings-row"><dt>アルバム</dt><dd id="music-album"></dd></div>
+                </dl>
+                <div id="music-post-preview" class="selection-result" hidden style="display:block">
+                    <p class="form-label" style="margin-bottom:6px">投稿文（プレビュー）</p>
+                    <p id="music-post-text" style="white-space:pre-wrap"></p>
+                </div>
+                <p class="notice">楽曲情報は文字投稿専用です。起動時の再生曲・一時停止・同じ曲の再開では投稿せず、曲切り替え時（投稿間隔は最短10秒）に投稿します。自身の「🎵 Now Playing: 」から始まるコメントは読み上げ対象外です。</p>
+            </section>
+        </div>
         <div id="panel-dictionary" class="panel" data-panel="dictionary" aria-label="辞書">
         <section class="card">
             <h2>辞書設定</h2>
@@ -1334,6 +1401,107 @@
         </div>
 
         {% if config_loaded %}
+        <script>
+        (() => {
+            const csrf = {{ control_csrf|tojson }};
+            const player = document.getElementById("music-player");
+            const refresh = document.getElementById("music-refresh");
+            const save = document.getElementById("music-save");
+            const previewRefresh = document.getElementById("music-preview-refresh");
+            const listStatus = document.getElementById("music-player-status");
+            const previewStatus = document.getElementById("music-preview-status");
+            const metadata = document.getElementById("music-metadata");
+            const previewBox = document.getElementById("music-post-preview");
+            const installHint = document.getElementById("music-install");
+            let initialized = false, revision = 0, loading = false;
+            const headers = {"X-AVB-CSRF": csrf};
+            function option(value, label) {
+                const node = document.createElement("option");
+                node.value = value;
+                node.textContent = label;
+                player.appendChild(node);
+            }
+            function resetPreview(message, failed = false) {
+                metadata.hidden = true;
+                previewBox.hidden = true;
+                document.getElementById("music-post-text").textContent = "";
+                previewStatus.className = "status" + (failed ? " status-error" : "");
+                previewStatus.textContent = message;
+            }
+            async function loadPreview() {
+                const id = ++revision;
+                const selected = player.value;
+                previewRefresh.disabled = !selected;
+                resetPreview(selected ? "楽曲情報を取得中…" : "プレイヤーを選択してください。");
+                if (!selected) return;
+                previewRefresh.disabled = true;
+                try {
+                    const response = await fetch("/api/music/preview?player=" + encodeURIComponent(selected),
+                        {headers, cache:"no-store"});
+                    const result = await response.json();
+                    if (id !== revision) return;
+                    if (!response.ok || !result.available) {
+                        resetPreview(result.message || "楽曲情報を取得できません。", true);
+                        return;
+                    }
+                    const music = result.music;
+                    const labels = {Playing:"再生中", Paused:"一時停止", Stopped:"停止中"};
+                    previewStatus.className = "status status-success";
+                    previewStatus.textContent = "楽曲情報を取得しました。";
+                    document.getElementById("music-playback").textContent = labels[music.status] || "未確認";
+                    for (const key of ["artist", "title", "album"]) {
+                        document.getElementById("music-" + key).textContent = music[key] || "情報なし";
+                    }
+                    document.getElementById("music-post-text").textContent = result.preview;
+                    metadata.hidden = false;
+                    previewBox.hidden = false;
+                } catch (_) {
+                    if (id === revision) resetPreview("楽曲情報を取得できません。", true);
+                } finally {
+                    if (id === revision) previewRefresh.disabled = !player.value;
+                }
+            }
+            async function loadPlayers() {
+                if (loading) return;
+                loading = true;
+                refresh.disabled = true;
+                save.disabled = true;
+                player.disabled = true;
+                const selected = player.value;
+                listStatus.textContent = "プレイヤーを検出中…";
+                installHint.hidden = true;
+                try {
+                    const response = await fetch("/api/music/players", {headers, cache:"no-store"});
+                    if (!response.ok) throw new Error();
+                    const result = await response.json();
+                    player.replaceChildren();
+                    option("", "選択しない");
+                    for (const name of result.players) option(name, name);
+                    if (selected && !result.players.includes(selected)) option(selected, selected + "（未検出）");
+                    player.value = selected;
+                    listStatus.textContent = result.message;
+                    installHint.hidden = result.state !== "missing";
+                } catch (_) {
+                    listStatus.textContent = "プレイヤー一覧を取得できません。更新して再試行してください。";
+                } finally {
+                    loading = false;
+                    refresh.disabled = false;
+                    save.disabled = false;
+                    player.disabled = false;
+                    loadPreview();
+                }
+            }
+            refresh.addEventListener("click", loadPlayers);
+            player.addEventListener("change", loadPreview);
+            previewRefresh.addEventListener("click", loadPreview);
+            document.addEventListener("avb-panel", event => {
+                if (event.detail === "music" && !initialized) {
+                    initialized = true;
+                    loadPlayers();
+                }
+            });
+        })();
+        </script>
         <script>
             const savedEngineConnections = {{ engine_connections | tojson }};
             const setupPrefix = {{ setup_command_prefix | tojson }};

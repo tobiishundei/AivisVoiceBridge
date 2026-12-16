@@ -14,6 +14,7 @@ from pathlib import Path
 from twitchAPI.type import AuthScope
 
 from models.voice_profile import VoiceProfile
+from music.music_monitor import selected_music_player, music_posting_enabled
 from core.secure_storage import (
     _validate_private_file_fd,
     _validate_storage_parent_fd,
@@ -106,6 +107,8 @@ class Config:
     audio: AudioConfig
     voice_profiles: dict[str, VoiceProfile]
     public_client_id: str | None = field(default=None, repr=False)
+    music_player: str = ""
+    music_enabled: bool = False
 
 
 _SCOPE_MAP = {
@@ -187,6 +190,8 @@ def _make_config(data: dict, *, public_client_id: str | None = None,
         include_legacy = public_client_id is None
     return Config(
         public_client_id=public_client_id,
+        music_player=selected_music_player(data),
+        music_enabled=music_posting_enabled(data),
         client_id="" if not include_legacy else data.get("client_id", ""),
         client_secret="" if not include_legacy else data.get("client_secret", ""),
         channel="" if not include_legacy else data["channel"],

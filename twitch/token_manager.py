@@ -70,7 +70,7 @@ from twitch.oauth import (
     OAuthTokens,
     TokenValidation,
     TwitchOAuthClient,
-    TWITCH_SCOPES,
+    TWITCH_SCOPES, MUSIC_WRITE_SCOPE,
 )
 
 
@@ -392,6 +392,10 @@ class TokenManager:
                 or not self._active_valid()):
             return None
         return token.user_id, token.generation
+
+    def can_write_chat(self) -> bool:
+        """Only a currently applied, validated and durably saved token may send."""
+        return self.chat_identity() is not None and MUSIC_WRITE_SCOPE in self._applied_token.scopes
 
     def _publish_status(self) -> None:
         # Only the lock owner may write notification state. Never load a

@@ -175,7 +175,7 @@ class WebUILayoutTests(unittest.TestCase):
             Path(__file__).resolve().parents[1] / "webui/templates"))
         for endpoint in ("index", "check_engine", "save_engine_settings",
                          "save_voice_profile", "save_speech_settings",
-                         "save_dictionary_settings", "save_twitch_settings", "test_speech"):
+                         "save_dictionary_settings", "save_twitch_settings", "save_music_settings", "test_speech"):
             rule = "/" if endpoint == "index" else "/" + endpoint.replace("_", "-")
             self.app.add_url_rule(rule, endpoint, lambda: "", methods=["GET", "POST"])
 
@@ -195,6 +195,7 @@ class WebUILayoutTests(unittest.TestCase):
                         "voicevox": dict(host="127.0.0.1", port=50031),
                     },
                     setup_command_prefix="cd -- '/fixture/my project' && ",
+                    music_player="vlc.instance1234",
                     voice_profiles={"default": dict(backend="voicevox", speaker=8, speed=1,
                                                    pitch=0, volume=1, enabled=True)},
                     voice_profile_names={"default": "標準", "broadcaster": "配信者"},
@@ -214,7 +215,7 @@ class WebUILayoutTests(unittest.TestCase):
         import re
         html = self.render()
         panels = re.findall(r'data-panel="([^"]+)"', html)
-        self.assertEqual(panels, ["home", "engine", "voice", "speech", "dictionary", "system"])
+        self.assertEqual(panels, ["home", "engine", "voice", "speech", "music", "dictionary", "system"])
         self.assertEqual(re.findall(r'data-nav="([^"]+)"', html), panels)
         ids = re.findall(r'\bid="([^"]+)"', html)
         self.assertEqual(len(ids), len(set(ids)))
@@ -227,7 +228,7 @@ class WebUILayoutTests(unittest.TestCase):
     def test_save_and_connection_results_return_to_right_panel(self):
         for endpoint, panel in (("check_engine", "engine"), ("save_engine_settings", "engine"),
                                 ("save_voice_profile", "voice"), ("save_speech_settings", "speech"),
-                                ("save_dictionary_settings", "dictionary"), ("save_twitch_settings", "system")):
+                                ("save_dictionary_settings", "dictionary"), ("save_music_settings", "music"), ("save_twitch_settings", "system")):
             with self.subTest(endpoint=endpoint):
                 html = self.render(endpoint, save_result=dict(success=False, message="fixture result"))
                 self.assertIn(f'data-initial-panel="{panel}"', html)
@@ -259,6 +260,7 @@ class WebUILayoutTests(unittest.TestCase):
             "save-voice-profile": ("profile_name", "profile_backend", "style_id", "speed", "pitch", "volume", "enabled"),
             "save-speech-settings": ("max_length", "cooldown", "skip_url_only", "skip_empty"),
             "save-dictionary-settings": ("game_dictionary",),
+            "save-music-settings": ("music_player", "music_enabled"),
             "save-twitch-settings": ("channel", "redirect_uri"),
         }.items():
             form = re.search(r'<form\b[^>]*action="/' + endpoint + r'"[^>]*>(.*?)</form>', html, re.S)

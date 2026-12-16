@@ -78,6 +78,8 @@ class PublicControl:
         self._code = None
         self._deadline = 0
         self._receiving = False
+        self._music_state = None
+        self._music_permission = None
         self._audio_backend = None
         self._login = None
         self._cancel = False
@@ -90,6 +92,7 @@ class PublicControl:
             remaining = max(0, int(self._deadline - time.monotonic()))
             view = dict(phase=phase, message=self._message, receiving=self._receiving,
                         login_live=self._login, code=self._code if remaining else None,
+                        music_state=self._music_state, music_permission=self._music_permission,
                         seconds=remaining if self._code else 0, fenced=self._fenced)
             owner = self._lease is not None
         saved = saved_status(self.root)
@@ -130,7 +133,7 @@ class PublicControl:
 
     def launch(self, action):
         from core.config import public_client_id
-        if action not in ("authorize", "start", "disconnect"):
+        if action not in ("authorize", "authorize_music", "start", "disconnect"):
             raise ControlError("操作を確認してください。")
         with self._lock:
             if self._closing or self._fenced or self._lease is not None:
@@ -146,12 +149,13 @@ class PublicControl:
             except Exception:
                 raise ControlError("起動ロックの保存先を確認してください。") from None
             self._lease = lease
-            self._phase = {"authorize": "authorizing", "start": "starting", "disconnect": "disconnecting"}[action]
+            self._phase = {"authorize": "authorizing", "authorize_music": "authorizing", "start": "starting", "disconnect": "disconnecting"}[action]
             self._message = ""
             self._cancel = False
             self._code = None
             self._login = None
             self._receiving = False
+            self._music_state = self._music_permission = None
             self._thread = threading.Thread(target=self._run, args=(action,), name="AVB-WebControl")
             try:
                 self._thread.start()
@@ -228,10 +232,11 @@ class PublicControl:
         else:
             client = PublicChatClient(None if action == "disconnect" else public_client_id(),
                                       logging.getLogger("AivisVoiceBridge.WebAuth"), None,
-                                      login=action == "authorize")
+                                      login=action in ("authorize", "authorize_music"),
+                                      authorize_music=action == "authorize_music")
             holder.append(client)
         client.save_retry_prompt = lambda: self._wait_retry(client)
-        if action == "authorize":
+        if action in ("authorize", "authorize_music"):
             await client.prepare(on_prompt=self._prompt)
         elif action == "disconnect":
             await client.disconnect_saved_local()
@@ -248,9 +253,13 @@ class PublicControl:
                 while not task.done():
                     live = client.connection_snapshot()
                     status = client._manager.get_status()
+                    music_permission = client.music_permission()
+                    music_state = application.music.state if application.music is not None else "disabled"
                     with self._lock:
                         self._receiving = bool(live)
                         self._login = status.login
+                        self._music_permission = music_permission
+                        self._music_state = music_state
                     await asyncio.wait({task}, timeout=0.5)
                 await task
             finally:
@@ -272,6 +281,7 @@ class PublicControl:
         try:
             await task
             message = {"authorize": "Twitch認証を確認し保存しました。",
+                       "authorize_music": "Twitch認証と楽曲投稿権限を確認し保存しました。",
                        "disconnect": "このPCの新しい認証情報を解除しました。",
                        "start": "読み上げを終了しました。"}[action]
         except asyncio.CancelledError:
@@ -285,6 +295,7 @@ class PublicControl:
                 self._task = None
                 self._code = None
                 self._receiving = False
+                self._music_permission = self._music_state = None
                 self._audio_backend = None
                 self._login = None
                 self._phase = "stopping"

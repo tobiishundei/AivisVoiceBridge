@@ -203,6 +203,19 @@ class TestDeviceCode(
     Device Codeの取得。
     """
 
+    async def test_opt_in_music_scope_for_device_code_and_token(self):
+        from twitch.oauth import MUSIC_WRITE_SCOPE
+        client = TwitchOAuthClient(TEST_CLIENT_ID, self.session, music_posting=True)
+        self.set_http_response(200, make_device_response())
+        authorization = await client.request_device_code()
+        expected = " ".join(TWITCH_SCOPES + (MUSIC_WRITE_SCOPE,))
+        self.assertEqual(self.session.request.call_args.kwargs["data"]["scopes"], expected)
+        self.set_http_response(200, {"access_token": "fixture-a", "refresh_token": "fixture-r",
+                                    "expires_in": 7200, "token_type": "bearer"})
+        with patch("twitch.oauth.asyncio.sleep", new_callable=AsyncMock):
+            await client.wait_for_authorization(authorization)
+        self.assertEqual(self.session.request.call_args.kwargs["data"]["scopes"], expected)
+
     async def test_request_device_code_success(self):
         self.set_http_response(
             200,
