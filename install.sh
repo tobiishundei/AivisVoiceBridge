@@ -28,6 +28,8 @@ fi
 
 for file in \
     main.py \
+    commands/desktop.py \
+    webui/avb-app-icon.png \
     pyproject.toml \
     uv.lock \
     settings/config.json.example
@@ -155,15 +157,6 @@ then
     exit 1
 fi
 
-if ! uv run --locked --managed-python python -c \
-    'import tkinter; print("Tkinter:", tkinter.TkVersion)'
-then
-    echo ""
-    echo "Error: Tkinter is not available."
-    echo "Check the Python installation and system libraries."
-    exit 1
-fi
-
 # Check optional dependencies
 
 echo ""
@@ -248,6 +241,13 @@ else
     echo "Existing configuration preserved."
 fi
 
+# Register the desktop launcher for this user only.
+echo ""
+echo "Registering the AivisVoiceBridge desktop launcher..."
+if ! "$APP_DIR/.venv/bin/python" -B -m commands.desktop --register; then
+    echo "Warning: Desktop registration needs review. The command-line Web UI is still available."
+fi
+
 # Installation completed
 
 echo ""
@@ -262,7 +262,7 @@ echo ""
 uv run --locked --managed-python python --version
 
 echo ""
-echo "Start AivisVoiceBridge Web UI:"
+echo "Launch AivisVoiceBridge from the application menu, or use:"
 echo "  uv run --locked -m webui.app"
 echo ""
 echo "Command-line reading (after authorization):"

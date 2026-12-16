@@ -1,11 +1,7 @@
-"""
-常駐音声プレイヤーを管理する音声出力バックエンド。
-
-Tkinterとsounddeviceは専用の子プロセスで動作させ、
-親プロセスとはmultiprocessing.Queueで通信する。
-"""
+"""常駐音声プレイヤーの子プロセスと音量情報を管理する。"""
 
 import asyncio
+import math
 import multiprocessing
 import queue
 import uuid
@@ -15,248 +11,130 @@ from audio.persistent_player import run_persistent_player
 
 
 class PersistentAudioOutput(AudioOutput):
-    """
-    常駐音声プレイヤーの子プロセスを管理する。
-    """
-
     START_TIMEOUT = 10.0
     STOP_TIMEOUT = 5.0
 
-    def __init__(
-        self,
-        app_name: str,
-        logger=None,
-    ):
+    def __init__(self, app_name: str, logger=None):
         self.app_name = app_name
         self.logger = logger
-
-        self._context = multiprocessing.get_context(
-            "spawn"
-        )
-
-        self._command_queue = None
-        self._event_queue = None
-        self._process = None
-
+        self._context = multiprocessing.get_context("spawn")
+        self._command_queue = self._event_queue = self._process = None
+        self._level = None
         self._started = False
         self._output_lock = asyncio.Lock()
 
-    def _info(self, message: str):
+    def _info(self, message):
         if self.logger:
             self.logger.info(message)
         else:
             print(message)
 
-    def _error(self, message: str):
-        if self.logger:
-            self.logger.error(message)
-        else:
-            print(message)
+    def level_snapshot(self):
+        """Local UI only: None when unavailable, otherwise the approximate level."""
+        process, level = self._process, self._level
+        if not self._started or process is None or level is None:
+            return None
+        try:
+            if not process.is_alive():
+                return None
+        except ValueError:
+            return None
+        lock = level.get_lock()
+        if not lock.acquire(False):
+            return None
+        try:
+            value = float(level.value)
+            return max(0.0, min(1.0, value)) if math.isfinite(value) else None
+        finally:
+            lock.release()
 
     async def start(self):
-        """
-        常駐音声プレイヤーの子プロセスを開始する。
-        """
         if self._started:
             return
-
-        self._command_queue = (
-            self._context.Queue()
-        )
-
-        self._event_queue = (
-            self._context.Queue()
-        )
-
-        self._process = self._context.Process(
-            target=run_persistent_player,
-            args=(
-                self._command_queue,
-                self._event_queue,
-                self.app_name,
-            ),
-            name="AivisVoiceBridgeAudioPlayer",
-        )
-
-        self._process.start()
-
+        if self._process is not None:
+            raise RuntimeError("以前の常駐音声プレイヤーが終了していません。")
         try:
-            event = await asyncio.wait_for(
-                asyncio.to_thread(
-                    self._event_queue.get
-                ),
-                timeout=self.START_TIMEOUT,
+            self._command_queue = self._context.Queue()
+            self._event_queue = self._context.Queue()
+            self._level = self._context.Value("d", 0.0)
+            self._process = self._context.Process(
+                target=run_persistent_player,
+                args=(self._command_queue, self._event_queue, self.app_name, self._level),
+                name="AivisVoiceBridgeAudioPlayer",
             )
-
-        except TimeoutError:
-            await self._terminate_process()
-
-            raise RuntimeError(
-                "常駐音声プレイヤーの起動が"
-                "タイムアウトしました。"
-            )
-
-        if event.get("type") == "error":
-            await self._terminate_process()
-
-            raise RuntimeError(
-                "常駐音声プレイヤーの起動に"
-                "失敗しました: "
-                f"{event.get('message', '')}"
-            )
-
-        if event.get("type") != "ready":
-            await self._terminate_process()
-
-            raise RuntimeError(
-                "常駐音声プレイヤーから"
-                "不明な起動応答を受信しました。"
-            )
-
-        self._started = True
-
-        self._info(
-            "PersistentAudioOutput started: "
-            f"{event.get('device', 'unknown')}"
-        )
-
-    async def stop(self):
-        """
-        常駐音声プレイヤーの子プロセスを終了する。
-        """
-        if not self._started:
-            return
-
-        self._started = False
-
-        if (
-            self._process is not None
-            and self._process.is_alive()
-        ):
-            self._command_queue.put({
-                "type": "stop",
-            })
-
-            await asyncio.to_thread(
-                self._process.join,
-                self.STOP_TIMEOUT,
-            )
-
-        if (
-            self._process is not None
-            and self._process.is_alive()
-        ):
-            self._process.terminate()
-
-            await asyncio.to_thread(
-                self._process.join,
-                self.STOP_TIMEOUT,
-            )
-
-        self._close_queues()
-
-        self._process = None
-
-        self._info(
-            "PersistentAudioOutput stopped"
-        )
-
-    async def output(self, wav: bytes):
-        """
-        WAVデータを子プロセスへ送り、
-        再生完了まで待機する。
-        """
-        if not self._started:
-            raise RuntimeError(
-                "PersistentAudioOutput is not started"
-            )
-
-        async with self._output_lock:
-            item_id = uuid.uuid4().hex
-
-            self._command_queue.put({
-                "type": "play",
-                "id": item_id,
-                "wav": wav,
-            })
-
+            self._process.start()
+            deadline = asyncio.get_running_loop().time() + self.START_TIMEOUT
             while True:
-                if (
-                    self._process is None
-                    or not self._process.is_alive()
-                ):
-                    raise RuntimeError(
-                        "常駐音声プレイヤーが"
-                        "予期せず終了しました。"
-                    )
-
+                if not self._process.is_alive():
+                    raise RuntimeError("常駐音声プレイヤーが起動途中に終了しました。")
+                if asyncio.get_running_loop().time() >= deadline:
+                    raise RuntimeError("常駐音声プレイヤーの起動がタイムアウトしました。")
                 try:
-                    event = await asyncio.to_thread(
-                        self._event_queue.get,
-                        True,
-                        0.5,
-                    )
-
+                    event = await asyncio.to_thread(self._event_queue.get, True, 0.1)
+                    break
                 except queue.Empty:
                     continue
+            if event.get("type") == "error":
+                raise RuntimeError("常駐音声プレイヤーの起動に失敗しました: " + event.get("message", ""))
+            if event.get("type") != "ready":
+                raise RuntimeError("常駐音声プレイヤーから不明な起動応答を受信しました。")
+            self._started = True
+        except BaseException:
+            await self._finish_process(graceful=False)
+            raise
+        self._info("PersistentAudioOutput started: " + event.get("device", "unknown"))
 
-                event_type = event.get(
-                    "type"
-                )
+    async def stop(self):
+        if self._process is None:
+            return
+        self._started = False
+        await self._finish_process(graceful=True)
+        self._info("PersistentAudioOutput stopped")
 
-                if (
-                    event_type == "completed"
-                    and event.get("id") == item_id
-                ):
+    async def output(self, wav: bytes):
+        if not self._started:
+            raise RuntimeError("PersistentAudioOutput is not started")
+        async with self._output_lock:
+            if not self._started or self._process is None:
+                raise RuntimeError("PersistentAudioOutput is not started")
+            item_id = uuid.uuid4().hex
+            self._command_queue.put({"type": "play", "id": item_id, "wav": wav})
+            while True:
+                if self._process is None or not self._process.is_alive():
+                    raise RuntimeError("常駐音声プレイヤーが予期せず終了しました。")
+                try:
+                    event = await asyncio.to_thread(self._event_queue.get, True, 0.1)
+                except queue.Empty:
+                    continue
+                ty = event.get("type")
+                if ty == "completed" and event.get("id") == item_id:
                     return
+                if ty == "playback_error" and event.get("id") == item_id:
+                    raise RuntimeError("音声再生に失敗しました: " + event.get("message", ""))
+                if ty == "error":
+                    raise RuntimeError("常駐音声プレイヤーでエラーが発生しました: " + event.get("message", ""))
 
-                if (
-                    event_type == "playback_error"
-                    and event.get("id") == item_id
-                ):
-                    raise RuntimeError(
-                        "音声再生に失敗しました: "
-                        f"{event.get('message', '')}"
-                    )
-
-                if event_type == "error":
-                    raise RuntimeError(
-                        "常駐音声プレイヤーで"
-                        "エラーが発生しました: "
-                        f"{event.get('message', '')}"
-                    )
-
-    async def _terminate_process(self):
-        """
-        起動に失敗した子プロセスを終了する。
-        """
-        if (
-            self._process is not None
-            and self._process.is_alive()
-        ):
-            self._process.terminate()
-
-            await asyncio.to_thread(
-                self._process.join,
-                self.STOP_TIMEOUT,
-            )
-
-        self._close_queues()
-        self._process = None
-
-    def _close_queues(self):
-        """
-        multiprocessing.Queueを閉じる。
-        """
-        for process_queue in (
-            self._command_queue,
-            self._event_queue,
-        ):
-            if process_queue is None:
-                continue
-
-            process_queue.close()
-            process_queue.join_thread()
-
-        self._command_queue = None
-        self._event_queue = None
+    async def _finish_process(self, *, graceful):
+        self._started = False
+        process = self._process
+        if process is not None and process.pid is not None:
+            if process.is_alive() and graceful:
+                self._command_queue.put({"type": "stop"})
+                await asyncio.to_thread(process.join, self.STOP_TIMEOUT)
+            if process.is_alive():
+                process.terminate()
+                await asyncio.to_thread(process.join, self.STOP_TIMEOUT)
+            if process.is_alive():
+                process.kill()
+                await asyncio.to_thread(process.join, self.STOP_TIMEOUT)
+            if process.is_alive():
+                # Retain the handle so a failed shutdown cannot be mistaken for success.
+                raise RuntimeError("常駐音声プレイヤーを終了できませんでした。")
+        # Once the child is gone, no consumer remains. Do not block forever
+        # flushing queued commands (e.g. cancellation during a large WAV).
+        for q in (self._command_queue, self._event_queue):
+            if q is not None:
+                q.cancel_join_thread()
+                q.close()
+        self._command_queue = self._event_queue = self._process = None
+        self._level = None

@@ -2,7 +2,7 @@
 
 [READMEに戻る](../README.md)
 
-v1.5.0では、配布版に組み込まれたPublicアプリを使って、Web UIからTwitch認証を行います。利用者自身でTwitchアプリを登録したり、Client ID・Client Secret・Redirect URIを設定したりする必要はありません。
+v1.5.0以降は、配布版に組み込まれたPublicアプリを使って、Web UIからTwitch認証を行います。利用者自身でTwitchアプリを登録したり、Client ID・Client Secret・Redirect URIを設定したりする必要はありません。
 
 読み上げ対象は認証する本人のチャンネルです。新方式で新たに要求するTwitchの権限はコメントの読み取り（`user:read:chat`）のみです。新方式には楽曲情報の自動投稿などの送信機能を含めません。
 
@@ -41,7 +41,7 @@ AivisSpeech EngineまたはVOICEVOX Engineを起動し、Web UIで音声エン�
 
 AutoModが保留したコメントは、チャットへの投稿が許可されてから受信できます。
 
-Web UIを終了する場合は、起動したターミナルで `Ctrl+C` を押してください。Web UIから開始した処理も停止します。ブラウザのタブを閉じるだけではサーバーは停止しません。
+アプリ全体を終了する場合は、Web UIの「アプリを終了」を押してください。ターミナルから起動した場合は `Ctrl+C` でも終了できます。Web UIから開始した処理も停止します。ブラウザのタブを閉じるだけではサーバーは停止しません。
 
 ## 3. 次回起動と認証の状態
 
@@ -123,7 +123,7 @@ uv run --locked main.py
 uv run --locked main.py --twitch-legacy
 ```
 
-旧方式の有効な設定と認証情報が必要です。旧方式の実通信はv1.5.0では再検証していません。実験的な楽曲情報の自動投稿は旧方式に限られ、新方式では投稿しません。
+旧方式の有効な設定と認証情報が必要です。旧方式の実通信はv1.5.0およびv1.6.0では再検証していません。実験的な楽曲情報の自動投稿は旧方式に限られ、新方式では投稿しません。
 
 旧方式の詳細は [v1.4.0のTwitch設定ガイド](https://github.com/tobiishundei/AivisVoiceBridge/blob/v1.4.0/docs/twitch-setup.md) を参照してください。現在の利用者には新方式を推奨します。
 

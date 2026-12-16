@@ -20,6 +20,8 @@ settings/config.json.backup
 settings/config.json.tmp
 tokens/
 /.avb-runtime.lock
+/.avb-webui.lock
+/.avb-launcher.lock
 
 # OS / editor
 .DS_Store

@@ -9,519 +9,298 @@
     <title>AivisVoiceBridge 設定</title>
 
     <style>
+        :root {
+            color-scheme: light;
+            --bg: #f3f5f8;
+            --surface: #fff;
+            --ink: #182638;
+            --muted: #59697b;
+            --line: #dbe2e9;
+            --nav: #142438;
+            --accent: #087f78;
+            --accent-dark: #06655f;
+            --focus: #087f78;
+            font-family: system-ui, -apple-system, "Noto Sans JP", sans-serif;
+            font-size: 14px;
+            line-height: 1.55;
+            color: var(--ink);
+            background: var(--bg);
+            accent-color: var(--accent);
+        }
+        * { box-sizing: border-box; }
         [hidden] { display: none !important; }
-
-        * {
-            box-sizing: border-box;
+        body { margin: 0; min-height: 100vh; }
+        a { color: var(--accent-dark); }
+        button, input, select, textarea { font: inherit; }
+        :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+        .app-shell { display: grid; grid-template-columns: 224px minmax(0, 1fr); min-height: 100vh; }
+        .sidebar {
+            position: sticky; top: 0; height: 100vh; padding: 26px 14px 18px;
+            background: var(--nav); color: #e7eef7;
+            display: flex; flex-direction: column; gap: 28px;
         }
-
-        body {
-            margin: 0;
-            padding: 40px 20px;
-
-            background-color: #f4f5f7;
-            color: #222222;
-
-            font-family:
-                -apple-system,
-                BlinkMacSystemFont,
-                "Segoe UI",
-                "Noto Sans JP",
-                sans-serif;
+        .brand { padding: 0 9px; }
+        .brand-name { display: block; color: #fff; font-size: 18px; font-weight: 750; letter-spacing: -.6px; }
+        .brand-version { display: block; color: #aebed0; font-size: 12px; margin-top: 3px; }
+        .navigation { display: grid; gap: 5px; }
+        .nav-link {
+            display: flex; align-items: center; gap: 12px; min-height: 44px;
+            padding: 10px 12px; border-radius: 8px; text-decoration: none;
+            font-weight: 550; color: #d3dfed;
+            border: 1px solid transparent;
         }
-
-        .container {
-            width: 100%;
-            max-width: 780px;
-            margin: 0 auto;
+        .nav-link:hover { background: #23384e; color: #fff; }
+        .nav-link[aria-current="page"] {
+            background: #25504e; color: #edfffc; border-color: #36736d;
+            box-shadow: inset 3px 0 #63d8c4;
         }
-
+        .nav-link:focus-visible { outline-color: #89e9d9; }
+        .nav-icon { width: 19px; flex: 0 0 19px; text-align: center; font-size: 17px; line-height: 1; }
+        .container { width: 100%; max-width: 1440px; min-width: 0; margin: 0 auto; padding: 28px 32px; }
         .header {
-            margin-bottom: 24px;
+            display: flex; align-items: center; justify-content: space-between; gap: 12px;
+            margin: 0 0 22px; padding-bottom: 18px; border-bottom: 1px solid var(--line);
         }
-
-        .header h1 {
-            margin: 0 0 8px;
-            font-size: 28px;
-        }
-
-        .header p {
-            margin: 0;
-            color: #666666;
-            line-height: 1.6;
-        }
-
+        .header h1 { margin: 0; font-size: 26px; font-weight: 730; letter-spacing: -.5px; }
+        .header-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+        .header-status { color: var(--muted); font-size: 12px; text-decoration: none; font-weight: 600; }
+        .header-status:hover { text-decoration: underline; }
+        #public-quit-status { margin: 0 0 14px; }
+        .panel { min-width: 0; scroll-margin-top: 12px; }
+        .panel-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(260px, 1fr); gap: 18px; align-items: start; }
         .card {
-            margin-bottom: 20px;
-            padding: 24px;
-
-            background-color: #ffffff;
-            border: 1px solid #dddddd;
-            border-radius: 12px;
-
-            box-shadow:
-                0 4px 16px rgba(0, 0, 0, 0.05);
+            min-width: 0; margin: 0 0 18px; padding: 22px;
+            background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+            box-shadow: 0 2px 5px #15243708;
         }
-
-        .card h2 {
-            margin: 0 0 18px;
-            font-size: 20px;
-        }
-
-        .status {
-            display: flex;
-            align-items: flex-start;
-            gap: 10px;
-
-            padding: 14px 16px;
-            border-radius: 8px;
-        }
-
-        .status-success {
-            background-color: #edf8f0;
-            color: #236c35;
-        }
-
-        .status-error {
-            background-color: #fff0f0;
-            color: #a52b2b;
-        }
-
-        .status-indicator {
-            flex-shrink: 0;
-
-            width: 12px;
-            height: 12px;
-            margin-top: 5px;
-
-            border-radius: 50%;
-        }
-
-        .status-success .status-indicator {
-            background-color: #39a653;
-        }
-
-        .status-error .status-indicator {
-            background-color: #d34a4a;
-        }
-
-        .status-content {
-            min-width: 0;
-        }
-
-        .status-text {
-            margin: 0;
-            line-height: 1.5;
-        }
-
-        .status-detail {
-            margin: 6px 0 0;
-            font-size: 14px;
-            line-height: 1.5;
-        }
-
-        .settings-list {
-            margin: 0;
-        }
-
-        .settings-row {
-            display: grid;
-            grid-template-columns: 180px 1fr;
-            gap: 16px;
-
-            padding: 14px 0;
-            border-bottom: 1px solid #eeeeee;
-        }
-
-        .settings-row:first-child {
-            padding-top: 0;
-        }
-
-        .settings-row:last-child {
-            padding-bottom: 0;
-            border-bottom: none;
-        }
-
-        .settings-row dt {
-            color: #666666;
-            font-weight: 600;
-        }
-
-        .settings-row dd {
-            min-width: 0;
-            margin: 0;
-            overflow-wrap: anywhere;
-        }
-
-        .code-value {
-            padding: 3px 7px;
-
-            background-color: #f1f2f4;
-            border-radius: 5px;
-
-            font-family:
-                "SFMono-Regular",
-                Consolas,
-                "Liberation Mono",
-                monospace;
-            font-size: 14px;
-        }
-
-        .button-row {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 10px;
-
-            margin-top: 22px;
-        }
-
+        .card h2 { margin: 0 0 16px; font-size: 18px; font-weight: 700; }
+        .card h3 { margin: 0 0 10px; font-size: 15px; }
+        .status { display: flex; align-items: flex-start; gap: 9px; padding: 12px 14px; border-radius: 8px; background: #eef2f7; color: #34465b; }
+        .status-success { background: #e5f5ef; color: #146848; }
+        .status-error { background: #ffeded; color: #9f292c; }
+        .status-indicator { flex: 0 0 9px; height: 9px; margin-top: 6px; border-radius: 50%; background: currentColor; }
+        .status-content { min-width: 0; }
+        .status-text { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
+        .status-detail { margin: 4px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+        .settings-list { margin: 0; }
+        .settings-row { display: grid; grid-template-columns: minmax(100px, .8fr) minmax(0, 1.4fr); gap: 12px; padding: 11px 0; border-bottom: 1px solid #e8edf2; }
+        .settings-row:last-child { border-bottom: 0; }
+        .settings-row dt { color: var(--muted); font-weight: 550; }
+        .settings-row dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font-weight: 550; }
+        #public-twitch .settings-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; margin-top: 14px; }
+        #public-twitch .settings-row { display: block; min-width: 0; padding: 12px 0; }
+        #public-twitch dt { font-size: 12px; margin-bottom: 4px; }
+        #public-twitch dd { font-size: 14px; }
+        #public-twitch .settings-row:last-child { grid-column: 1 / -1; }
+        #public-level { display: block; width: 100% !important; height: 17px !important; margin-bottom: 4px; }
+        #public-level::-webkit-meter-bar { background: #e3e9ef; border: 0; border-radius: 5px; }
+        #public-level::-webkit-meter-optimum-value { background: var(--accent); border-radius: 5px; }
+        #public-level::-moz-meter-bar { background: var(--accent); }
+        #public-level-status { font-size: 12px; color: var(--muted); }
+        #public-phase { font-size: 16px; }
+        #public-message:empty { display: none; }
+        .code-value, .range-value { border-radius: 5px; padding: 2px 6px; background: #eef2f6; font-family: ui-monospace, "Liberation Mono", monospace; font-size: 12px; overflow-wrap: anywhere; }
+        .button-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
         .button {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-
-            min-height: 42px;
-            padding: 10px 18px;
-
-            color: #ffffff;
-            background-color: #315fbc;
-
-            border: none;
-            border-radius: 8px;
-
-            font: inherit;
-            font-weight: 600;
-
-            cursor: pointer;
+            display: inline-flex; align-items: center; justify-content: center; text-align: center;
+            min-height: 40px; padding: 8px 14px; border: 1px solid transparent; border-radius: 7px;
+            background: #315b91; color: #fff; font-weight: 650; cursor: pointer; text-decoration: none;
         }
-
-        .button:hover {
-            background-color: #254c9c;
+        .button:hover { background: #254977; }
+        .button-save, #public-start { background: var(--accent); color: #fff; }
+        .button-save:hover, #public-start:hover { background: var(--accent-dark); }
+        .button-test { background: #63528c; }
+        .button-test:hover { background: #4e3e74; }
+        .button-secondary, #public-stop, #public-disconnect, #public-quit {
+            background: #fff; border-color: #bdcbd8; color: #30445d;
         }
-
-        .button-save {
-            background-color: #278143;
+        .button-secondary:hover, #public-stop:hover, #public-disconnect:hover, #public-quit:hover { background: #edf2f6; }
+        #public-disconnect { color: #a1373b; }
+        .button:disabled { opacity: .45; cursor: not-allowed; }
+        .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
+        .form-group, .range-group { display: grid; align-content: start; gap: 7px; min-width: 0; }
+        .form-label { font-weight: 650; }
+        .form-select, .form-input, .form-textarea {
+            width: 100%; min-width: 0; min-height: 40px; padding: 9px 11px;
+            color: var(--ink); background: #fff; border: 1px solid #bdcbd8; border-radius: 7px;
         }
-
-        .button-save:hover {
-            background-color: #1f6936;
+        .form-textarea { min-height: 76px; resize: vertical; }
+        .form-select:focus, .form-input:focus, .form-textarea:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
+        .notice, .form-help { color: var(--muted); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
+        .notice { margin: 14px 0 0; }
+        .form-help { margin: 0; }
+        .selection-result { margin-top: 16px; padding: 12px 14px; background: #eef3f7; border-radius: 8px; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+        .selection-result p { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+        .voice-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; margin-top: 20px; }
+        .voice-adjustments { display: grid; gap: 18px; min-width: 0; }
+        .voice-preview { min-width: 0; border-left: 1px solid var(--line); padding-left: 22px; }
+        .voice-preview .button-row { margin-top: 12px; }
+        .range-header, .range-scale { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .range-scale { color: var(--muted); font-size: 11px; }
+        .range-value { min-width: 56px; text-align: center; }
+        .form-range { width: 100%; margin: 0; cursor: pointer; }
+        .checkbox-label { display: flex; align-items: flex-start; gap: 9px; cursor: pointer; line-height: 1.5; }
+        .checkbox-label input { flex-shrink: 0; margin-top: 4px; }
+        .test-status, .audio-player { display: none; margin-top: 12px; width: 100%; }
+        .test-status.visible { display: flex; }
+        .audio-player.visible { display: block; }
+        .dictionary-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
+        .dictionary-stat { padding: 12px; background: #eef3f7; border-radius: 8px; }
+        .dictionary-stat-label { margin: 0 0 4px; color: var(--muted); font-size: 12px; }
+        .dictionary-stat-value { margin: 0; font-size: 21px; font-weight: 720; }
+        .dictionary-section { margin-top: 12px; padding: 12px 0 0; border-top: 1px solid var(--line); }
+        summary { cursor: pointer; font-weight: 650; color: #34465b; }
+        .dictionary-section .settings-list { margin-top: 10px; }
+        .dictionary-files { display: grid; gap: 6px; list-style: none; padding: 0; margin: 12px 0 0; }
+        .dictionary-file { display: flex; justify-content: space-between; gap: 14px; padding: 8px 10px; border-radius: 6px; background: #eef3f7; font-size: 13px; overflow-wrap: anywhere; }
+        .dictionary-file-error { background: #ffeded; color: #9f292c; }
+        .error-list { color: #9f292c; margin: 8px 0 0; padding-left: 20px; overflow-wrap: anywhere; }
+        .overview-list { display: grid; gap: 0; margin: 0; }
+        .overview-item { display: block; padding: 14px 0; border-bottom: 1px solid var(--line); text-decoration: none; }
+        .overview-item:first-child { padding-top: 0; }
+        .overview-item:last-child { padding-bottom: 0; border-bottom: 0; }
+        .overview-item:hover .overview-title { text-decoration: underline; }
+        .overview-title { display: block; font-size: 14px; font-weight: 700; }
+        .overview-value { display: block; margin-top: 3px; color: var(--muted); overflow-wrap: anywhere; }
+        .overview-alert { color: #9f292c; font-weight: 650; }
+        .result-card { padding: 14px 18px; margin-bottom: 18px; }
+        .result-card h2 { font-size: 15px; margin-bottom: 8px; }
+        .engine-states { display: grid; gap: 7px; margin-top: 9px; }
+        .engine-state-line { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 5px 10px; font-size: 12px; color: var(--muted); }
+        .engine-state { display: inline-block; padding: 2px 8px; border-radius: 99px; background: #e9eef3; color: #4a5a6c; font-weight: 650; font-size: 12px; white-space: nowrap; }
+        .engine-state[data-state="ready"] { background: #e5f5ef; color: #146848; }
+        .engine-state[data-state="unavailable"], .engine-state[data-state="empty"] { background: #fff2df; color: #895014; }
+        .engine-status-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+        .engine-status-card { padding: 14px; border: 1px solid var(--line); border-radius: 9px; min-width: 0; }
+        .engine-status-card h3 { margin: 0; overflow-wrap: anywhere; }
+        .engine-status-heading { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+        .engine-address, .engine-detail { color: var(--muted); font-size: 12px; margin: 8px 0 0; overflow-wrap: anywhere; }
+        .engine-detail { min-height: 1.55em; }
+        .engine-setup { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+        .engine-setup .form-grid { margin-top: 12px; }
+        .command-field { font-family: ui-monospace, "Liberation Mono", monospace; font-size: 12px; min-height: 62px; }
+        .setup-links { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 12px; }
+        .card-heading { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+        .card-heading h2 { margin: 0; }
+        .small-button { min-height: 34px; padding: 5px 10px; font-size: 12px; }
+        @media (max-width: 520px) { .engine-status-grid { grid-template-columns: 1fr; } }
+        @media (max-width: 1080px) {
+            .app-shell { grid-template-columns: 200px minmax(0, 1fr); }
+            .container { padding: 22px 24px; }
+            .panel-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+            .overview-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 18px; }
+            .overview-item { padding: 0; border: 0; }
         }
-
-        .button:focus-visible {
-            outline: 3px solid rgba(49, 95, 188, 0.3);
-            outline-offset: 2px;
+        @media (max-width: 760px) {
+            .app-shell { display: block; }
+            .sidebar { position: static; height: auto; padding: 12px 14px; gap: 12px; }
+            .brand { padding: 0; display: flex; align-items: baseline; gap: 8px; }
+            .navigation { display: flex; flex-wrap: wrap; gap: 4px; }
+            .nav-link { min-height: 36px; font-size: 12px; gap: 5px; padding: 7px 9px; }
+            .nav-icon { display: none; }
+            .container { padding: 16px 14px; }
+            .header { flex-wrap: wrap; margin-bottom: 16px; padding-bottom: 12px; }
+            .header h1 { font-size: 22px; }
+            .card { padding: 16px; }
         }
-
-        .form-grid {
-            display: grid;
-            gap: 18px;
-        }
-
-        .form-group {
-            display: grid;
-            gap: 8px;
-        }
-
-        .form-label {
-            font-weight: 600;
-        }
-
-        .form-select {
-            width: 100%;
-            min-height: 44px;
-            padding: 9px 12px;
-
-            color: #222222;
-            background-color: #ffffff;
-
-            border: 1px solid #cccccc;
-            border-radius: 8px;
-
-            font: inherit;
-        }
-
-        .form-select:focus {
-            border-color: #315fbc;
-            outline: 3px solid rgba(49, 95, 188, 0.15);
-        }
-
-        .selection-result {
-            margin-top: 20px;
-            padding: 16px;
-
-            background-color: #f7f7f7;
-            border: 1px solid #e1e1e1;
-            border-radius: 8px;
-        }
-
-        .selection-result p {
-            margin: 0;
-            line-height: 1.7;
-        }
-
-        .selection-result p+p {
-            margin-top: 6px;
-        }
-
-        .notice {
-            margin: 18px 0 0;
-            color: #777777;
-            font-size: 13px;
-            line-height: 1.6;
-        }
-
-        .footer {
-            margin-top: 20px;
-
-            color: #777777;
-            font-size: 13px;
-            text-align: center;
-        }
-
-        @media (max-width: 600px) {
-            body {
-                padding: 24px 14px;
-            }
-
-            .settings-row {
-                grid-template-columns: 1fr;
-                gap: 5px;
-            }
-
-            .button {
-                width: 100%;
-            }
-        }
-
-        .form-textarea {
-            width: 100%;
-            min-height: 100px;
-            padding: 12px;
-
-            color: #222222;
-            background-color: #ffffff;
-
-            border: 1px solid #cccccc;
-            border-radius: 8px;
-
-            font: inherit;
-            line-height: 1.6;
-
-            resize: vertical;
-        }
-
-        .form-textarea:focus {
-            border-color: #315fbc;
-            outline: 3px solid rgba(49, 95, 188, 0.15);
-        }
-
-        .button-test {
-            background-color: #7a4aac;
-        }
-
-        .button-test:hover {
-            background-color: #62398e;
-        }
-
-        .button:disabled {
-            opacity: 0.6;
-            cursor: wait;
-        }
-
-        .test-status {
-            display: none;
-            margin-top: 16px;
-        }
-
-        .test-status.visible {
-            display: flex;
-        }
-
-        .audio-player {
-            display: none;
-            width: 100%;
-            margin-top: 16px;
-        }
-
-        .audio-player.visible {
-            display: block;
-        }
-
-        .range-group {
-            display: grid;
-            gap: 8px;
-        }
-
-        .range-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 16px;
-        }
-
-        .range-value {
-            min-width: 64px;
-            padding: 3px 8px;
-
-            background-color: #f1f2f4;
-            border-radius: 5px;
-
-            font-family:
-                "SFMono-Regular",
-                Consolas,
-                "Liberation Mono",
-                monospace;
-            font-size: 14px;
-            text-align: center;
-        }
-
-        .form-range {
-            width: 100%;
-            cursor: pointer;
-        }
-
-        .range-scale {
-            display: flex;
-            justify-content: space-between;
-
-            color: #888888;
-            font-size: 12px;
-        }
-
-        .form-input {
-            width: 100%;
-            min-height: 44px;
-            padding: 9px 12px;
-
-            color: #222222;
-            background-color: #ffffff;
-
-            border: 1px solid #cccccc;
-            border-radius: 8px;
-
-            font: inherit;
-        }
-
-        .form-input:focus {
-            border-color: #315fbc;
-            outline: 3px solid rgba(49, 95, 188, 0.15);
-        }
-
-        .checkbox-label {
-            display: flex;
-            align-items: flex-start;
-            gap: 10px;
-
-            cursor: pointer;
-            line-height: 1.5;
-        }
-
-        .checkbox-label input {
-            flex-shrink: 0;
-            margin-top: 4px;
-        }
-
-        .form-help {
-            margin: 0;
-
-            color: #777777;
-            font-size: 13px;
-            line-height: 1.5;
-        }
-
-        .dictionary-summary {
-            display: grid;
-            grid-template-columns:
-                repeat(auto-fit, minmax(180px, 1fr));
-            gap: 12px;
-
-            margin-top: 18px;
-        }
-
-        .dictionary-stat {
-            padding: 14px;
-
-            background-color: #f7f7f7;
-            border: 1px solid #e1e1e1;
-            border-radius: 8px;
-        }
-
-        .dictionary-stat-label {
-            margin: 0 0 6px;
-
-            color: #666666;
-            font-size: 13px;
-        }
-
-        .dictionary-stat-value {
-            margin: 0;
-
-            font-size: 20px;
-            font-weight: 700;
-        }
-
-        .dictionary-section {
-            margin-top: 20px;
-            padding-top: 20px;
-
-            border-top: 1px solid #eeeeee;
-        }
-
-        .dictionary-section h3 {
-            margin: 0 0 12px;
-            font-size: 17px;
-        }
-
-        .dictionary-files {
-            display: grid;
-            gap: 8px;
-
-            margin: 12px 0 0;
-            padding: 0;
-
-            list-style: none;
-        }
-
-        .dictionary-file {
-            display: flex;
-            justify-content: space-between;
-            gap: 12px;
-
-            padding: 10px 12px;
-
-            background-color: #f8f8f8;
-            border-radius: 7px;
-
-            font-size: 14px;
-        }
-
-        .dictionary-file-error {
-            color: #a52b2b;
-            background-color: #fff0f0;
-        }
-
-        .error-list {
-            margin: 12px 0 0;
-            padding-left: 20px;
-
-            color: #a52b2b;
-            line-height: 1.6;
+        @media (max-width: 520px) {
+            .form-grid, .voice-layout, .overview-list { grid-template-columns: minmax(0, 1fr); }
+            .voice-preview { border-left: 0; border-top: 1px solid var(--line); padding: 16px 0 0; }
+            .dictionary-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .settings-row { grid-template-columns: 1fr; gap: 4px; }
+            .button-row .button { flex: 1 1 auto; }
+            #public-twitch .settings-list { gap: 0 12px; }
+            .header-actions { justify-content: flex-start; }
         }
     </style>
 </head>
 
 <body>
-    <main class="container">
+    {% set panels = [
+        ("home", "ホーム", "⌂"),
+        ("engine", "音声エンジン", "◉"),
+        ("voice", "声・テスト読み上げ", "♪"),
+        ("speech", "読み上げ設定", "☰"),
+        ("dictionary", "辞書", "▤"),
+        ("system", "システム", "⚙")
+    ] %}
+    {% set initial_panel = {
+        "check_engine": "engine",
+        "save_engine_settings": "engine",
+        "save_voice_profile": "voice",
+        "save_speech_settings": "speech",
+        "save_dictionary_settings": "dictionary",
+        "save_twitch_settings": "system"
+    }.get(request.endpoint, "") %}
+    <div class="app-shell">
+        <aside class="sidebar">
+            <div class="brand">
+                <span class="brand-name">AivisVoiceBridge</span>
+                <span class="brand-version">v{{ app_version }}</span>
+            </div>
+            <nav class="navigation" aria-label="設定メニュー">
+                {% for name, label, symbol in panels %}
+                {% if config_loaded or name in ("home", "system") %}
+                <a class="nav-link" data-nav="{{ name }}" data-label="{{ label }}" href="#panel-{{ name }}"
+                   {% if name == "home" %}aria-current="page"{% endif %}>
+                    <span class="nav-icon" aria-hidden="true">{{ symbol }}</span>{{ label }}
+                </a>
+                {% endif %}
+                {% endfor %}
+            </nav>
+        </aside>
+        <main class="container" data-initial-panel="{{ initial_panel }}">
+            <header class="header">
+                <h1 id="page-title">ホーム</h1>
+                <div class="header-actions">
+                    <a class="header-status" href="#panel-home" id="public-header-status">状態確認中</a>
+                    <button type="button" class="button" id="public-quit">アプリを終了</button>
+                </div>
+            </header>
+            <p id="public-quit-status" role="status" aria-live="polite" hidden></p>
+        {% if save_result %}
+        <section class="card result-card" role="status" aria-live="polite">
+            <h2>設定保存結果</h2>
 
-        <header class="header">
-            <h1>AivisVoiceBridge 設定</h1>
+            {% if save_result.success %}
+            <div class="status status-success">
+                <span class="status-indicator"></span>
 
-            <p>
-                音声エンジンや話者、読み上げ設定を管理するための
-                ローカルWeb画面です。
-            </p>
-        </header>
+                <div class="status-content">
+                    <p class="status-text">
+                        {{ save_result.message }}
+                    </p>
 
+                    <p class="status-detail">
+                        保存前の設定は
+                        <span class="code-value">
+                            {{ backup_path }}
+                        </span>
+                        にバックアップしました。
+                    </p>
+                </div>
+            </div>
+            {% else %}
+            <div class="status status-error">
+                <span class="status-indicator"></span>
+
+                <div class="status-content">
+                    <p class="status-text">
+                        {{ save_result.message }}
+                    </p>
+                </div>
+            </div>
+            {% endif %}
+        </section>
+        {% endif %}
+
+        <div id="panel-home" class="panel" data-panel="home" aria-label="ホーム">
+            {% if not config_loaded %}
+            <div class="card status status-error" role="alert">
+                <span class="status-indicator"></span><div>{{ error_message }}</div>
+            </div>
+            {% endif %}
+            <div class="panel-grid">
         <section class="card" id="public-twitch">
             <h2>Twitch認証・読み上げ</h2>
             <div class="status" id="public-banner" role="status" aria-live="polite"><div class="status-content">
@@ -533,6 +312,10 @@
                 <div class="settings-row"><dt>読み上げ対象</dt><dd id="public-channel">—</dd></div>
                 <div class="settings-row"><dt>認証情報</dt><dd id="public-saved">確認中</dd></div>
                 <div class="settings-row"><dt>Twitch接続</dt><dd id="public-connection">確認中</dd></div>
+                <div class="settings-row"><dt>音声出力</dt><dd>
+                    <meter id="public-level" min="0" max="1" value="0" aria-label="音声出力レベル（目安）" style="width:min(100%, 220px); height:16px;"></meter>
+                    <span id="public-level-status">停止中</span>
+                </dd></div>
             </dl>
             {% if not public_configured %}
             <p class="notice">開発用の共通PublicアプリIDが未設定です。開発版では起動環境で指定します。</p>
@@ -548,9 +331,9 @@
                 </div>
             </div>
             <div class="button-row" style="flex-wrap:wrap;margin-top:16px">
-                <button type="button" class="button" id="public-authorize" disabled>認証する</button>
                 <button type="button" class="button" id="public-start" disabled>読み上げ開始</button>
                 <button type="button" class="button" id="public-stop" disabled>停止</button>
+                <button type="button" class="button button-secondary" id="public-authorize" disabled>認証する</button>
                 <button type="button" class="button" id="public-repair" hidden disabled>保存先の権限を修正</button>
                 <button type="button" class="button" id="public-retry" hidden disabled>保存のみ再試行</button>
                 <button type="button" class="button" id="public-disconnect" disabled>このPCの認証を解除</button>
@@ -558,6 +341,38 @@
             <p class="notice">自分のチャンネルを読み上げます。Web UIを終了すると、この画面から開始した処理も停止します。ローカル認証解除はTwitch側のアプリ連携を解除しません。</p>
             <noscript><p>認証操作にはJavaScriptを有効にしてください。</p></noscript>
         </section>
+                {% if config_loaded %}
+                <section class="card">
+                    <h2>使用中の設定</h2>
+                    <div class="overview-list">
+                        <a class="overview-item" href="#panel-engine">
+                            <span class="overview-title">音声エンジン</span>
+                            <span class="overview-value">{{ tts_backend_names.get(engine.backend, engine.backend) }} · {{ engine.host }}:{{ engine.port }}</span>
+                            <span class="engine-states">
+                            {% for backend, label in tts_backend_names.items() %}
+                                <span class="engine-state-line">{{ label }}
+                                    <span class="engine-state" data-engine-state="{{ backend }}">未確認</span>
+                                </span>
+                            {% endfor %}
+                            </span>
+                        </a>
+                        <a class="overview-item" href="#panel-voice">
+                            <span class="overview-title">声・テスト読み上げ</span>
+                            <span class="overview-value">役割別の話者・スタイル・音量を調整</span>
+                        </a>
+                        <a class="overview-item" href="#panel-speech">
+                            <span class="overview-title">読み上げ設定</span>
+                            <span class="overview-value">最大 {{ speech_settings.max_length }} 文字 / 間隔 {{ speech_settings.cooldown }} 秒</span>
+                        </a>
+                        <a class="overview-item" href="#panel-dictionary">
+                            <span class="overview-title">辞書</span>
+                            <span class="overview-value">{{ dictionary_status.effective_entry_count }} 語{% if dictionary_status.has_errors %} · <span class="overview-alert">要確認</span>{% endif %}</span>
+                        </a>
+                    </div>
+                </section>
+                {% endif %}
+            </div>
+        </div>
         <script>
         (() => {
             const csrf = {{ control_csrf|tojson }};
@@ -565,7 +380,7 @@
             const configLoaded = {{ config_loaded|tojson }};
             const $ = id => document.getElementById("public-" + id);
             let last = null, posting = false, fetching = false, revision = 0;
-            let errorText = "";
+            let errorText = "", fetchingLevel = false, quitting = false, quitPending = false, quitSending = false;
             const titles = {
                 idle: "停止中", authorizing: "Twitch認証中", starting: "読み上げ起動中",
                 running: "読み上げ稼働中", stopping: "停止処理中", disconnecting: "認証解除中",
@@ -576,11 +391,13 @@
             }
             function show(s) {
                 last = s;
+                if (s.phase !== "running") setLevel(0, "停止中");
                 const idle = s.phase === "idle" && !s.external && !s.fenced;
                 const login = s.login_live || s.login;
                 $("phase").textContent = s.external ? "別の本体または認証操作が起動中" : (titles[s.phase] || "状態確認中");
+                $("header-status").textContent = $("phase").textContent;
                 $("message").textContent = errorText || (s.storage_error ? (s.storage_message || "認証保存先の権限・状態を確認してください。") : s.message ||
-                    s.needs_review ? "認証状態を確認してください。必要に応じて再認証してください。" : "");
+                    (s.needs_review ? "認証状態を確認してください。必要に応じて再認証してください。" : ""));
                 $("banner").className = "status " + (s.receiving ? "status-success" :
                     (s.storage_error || s.fenced || s.phase === "save_pending" ? "status-error" : ""));
                 $("login").textContent = login || "未確認";
@@ -600,9 +417,17 @@
                 $("repair").disabled = posting || !idle || !s.repair_mode;
                 $("retry").hidden = s.phase !== "save_pending";
                 $("retry").disabled = posting || s.phase !== "save_pending";
+                if (quitPending && (s.phase === "save_pending" || s.fenced || s.phase === "blocked")) {
+                    quitPending = false; $("quit").disabled = false;
+                    $("quit-status").textContent = "保存・停止状態を確認してから、再度アプリを終了してください。";
+                }
+                if (quitPending) {
+                    buttons(false);
+                    if (s.phase === "idle") requestQuit();
+                }
             }
             async function poll() {
-                if (fetching || posting) return;
+                if (fetching || posting || quitting) return;
                 fetching = true;
                 const observed = revision;
                 try {
@@ -611,17 +436,41 @@
                     });
                     if (!response.ok) throw new Error();
                     const s = await response.json();
-                    if (observed === revision) show(s);
+                    if (observed === revision && !quitting) show(s);
                 } catch (_) {
-                    if (observed === revision) {
-                        buttons(false); $("phase").textContent = "Web UIとの通信を確認してください。";
+                    if (observed === revision && !quitting) {
+                        buttons(false); setLevel(0, "確認できません"); $("phase").textContent = "Web UIとの通信を確認してください。";
+                        $("header-status").textContent = "通信を確認してください";
                         $("prompt").hidden = true; $("code").textContent = "";
                     }
                 } finally { fetching = false; }
             }
+            function setLevel(value, label) {
+                $("level").value = value;
+                $("level-status").textContent = label;
+            }
+            async function pollLevel() {
+                if (fetchingLevel || posting || quitting || quitPending || document.hidden || !last || last.phase !== "running") return;
+                fetchingLevel = true;
+                const observed = revision;
+                try {
+                    const response = await fetch("/api/audio/level", {
+                        headers: {"X-AVB-CSRF": csrf}, cache: "no-store"
+                    });
+                    if (!response.ok) throw new Error();
+                    const s = await response.json();
+                    if (observed === revision && !quitting && last.phase === "running") {
+                        setLevel(s.available ? Math.max(0, Math.min(1, Number(s.level) || 0)) : 0,
+                            s.available ? "出力レベル（目安）" : "確認できません");
+                    }
+                } catch (_) {
+                    if (observed === revision && !quitting && last.phase === "running") setLevel(0, "確認できません");
+                } finally { fetchingLevel = false; }
+            }
             async function send(action, confirm = false, expected_mode = null) {
-                if (posting) return;
+                if (posting || quitting || quitPending) return;
                 posting = true; revision++; errorText = ""; buttons(false);
+                if (action === "stop") setLevel(0, "停止処理中");
                 try {
                     const response = await fetch("/api/public/action", {
                         method:"POST", headers: {"Content-Type":"application/json","X-AVB-CSRF":csrf},
@@ -657,82 +506,105 @@
                 try { await navigator.clipboard.writeText($("code").textContent); }
                 catch (_) { $("message").textContent = "コードを選択してコピーしてください。"; }
             };
-            poll(); setInterval(poll, 1000);
+            async function requestQuit() {
+                if (quitSending || quitting || !quitPending) return;
+                quitSending = true;
+                try {
+                    const response = await fetch("/api/app/quit", {
+                        method: "POST", headers: {"Content-Type":"application/json","X-AVB-CSRF":csrf},
+                        body: JSON.stringify({confirm:true})
+                    });
+                    if (response.status === 202) {
+                        $("quit-status").textContent = "読み上げ・認証処理の終了を待っています…";
+                    } else if (response.ok) {
+                        quitting = true; quitPending = false;
+                        $("quit-status").textContent = "終了を受け付けました。処理終了後、このタブを閉じてください。";
+                    } else {
+                        const data = await response.json();
+                        throw new Error(data.message || "終了できませんでした。");
+                    }
+                } catch (error) {
+                    $("quit-status").textContent = error.message || "終了応答を確認できませんでした。";
+                    quitPending = false; $("quit").disabled = false;
+                    poll();
+                } finally { quitSending = false; }
+            }
+            $("quit").onclick = () => {
+                if (quitting || quitPending || posting || !window.confirm("AivisVoiceBridgeを終了しますか？読み上げ・認証処理も終了します。")) return;
+                quitPending = true; revision++; buttons(false);
+                $("quit").disabled = true;
+                $("quit-status").hidden = false;
+                $("quit-status").textContent = "終了処理中…";
+                setLevel(0, "停止処理中");
+                requestQuit();
+            };
+            poll(); setInterval(poll, 1000); setInterval(pollLevel, 200);
         })();
         </script>
 
+        {% if config_loaded %}
+        <div id="panel-engine" class="panel" data-panel="engine" aria-label="音声エンジン">
         <section class="card">
-            <h2>設定ファイル</h2>
-
-            {% if config_loaded %}
-            <div class="status status-success">
-                <span class="status-indicator"></span>
-
-                <div class="status-content">
-                    <p class="status-text">
-                        設定ファイルを正常に読み込みました。
-                    </p>
-                </div>
+            <div class="card-heading">
+                <h2>接続状況</h2>
+                <button type="button" class="button button-secondary small-button" id="engine-refresh">接続状態を再確認</button>
             </div>
-            {% else %}
-            <div class="status status-error">
-                <span class="status-indicator"></span>
-
-                <div class="status-content">
-                    <p class="status-text">
-                        {{ error_message }}
-                    </p>
+            <div class="engine-status-grid">
+                {% for backend, label in tts_backend_names.items() %}
+                {% set connection = engine_connections[backend] %}
+                <div class="engine-status-card">
+                    <div class="engine-status-heading">
+                        <h3>{{ label }}</h3>
+                        <span class="engine-state" data-engine-state="{{ backend }}" role="status">未確認</span>
+                    </div>
+                    <p class="engine-address">{{ connection.host }}:{{ connection.port }}{% if engine.backend == backend %} · 基本設定で選択中{% endif %}</p>
+                    <p class="engine-detail" data-engine-detail="{{ backend }}">保存済みの接続先を確認します。</p>
                 </div>
+                {% endfor %}
             </div>
-            {% endif %}
-
-            <p class="notice">
-                読み込み先：
-                <span class="code-value">
-                    {{ config_path }}
-                </span>
-            </p>
+            <p class="notice">どちらか一方だけでも利用できます。実際に使う役割の音声エンジン・話者を設定し、テスト読み上げで確認してください。接続確認だけでは音声合成の成功は保証されません。</p>
+            <div class="button-row">
+                <a href="#panel-voice" class="button button-secondary">声の設定・テスト読み上げへ</a>
+            </div>
+            <details class="engine-setup" id="engine-setup">
+                <summary>音声エンジンが未導入・未起動の場合</summary>
+                <p class="notice">既に利用している音声エンジンがあれば、そのエンジンを起動して接続先を設定するだけです。新規導入は不要です。</p>
+                <h3 style="margin-top:14px">付属のDocker Composeで準備する</h3>
+                <p class="form-help">Docker EngineとComposeプラグインが必要です。未導入の場合はOSに対応する公式手順を参照してください。</p>
+                <p class="setup-links">
+                    <a href="https://docs.docker.com/engine/install/ubuntu/" target="_blank" rel="noopener noreferrer">Ubuntuの導入手順</a>
+                    <a href="https://docs.docker.com/engine/install/fedora/" target="_blank" rel="noopener noreferrer">Fedoraの導入手順</a>
+                </p>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label class="form-label" for="setup-engine">準備するエンジン</label>
+                        <select id="setup-engine" class="form-select">
+                            <option value="aivisspeech" {% if engine.backend == "aivis" %}selected{% endif %}>AivisSpeech Engine</option>
+                            <option value="voicevox" {% if engine.backend == "voicevox" %}selected{% endif %}>VOICEVOX Engine</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="setup-mode">実行環境</label>
+                        <select id="setup-mode" class="form-select">
+                            <option value="cpu">CPU（標準）</option>
+                            <option value="gpu">NVIDIA GPU（環境構築済みの場合）</option>
+                        </select>
+                    </div>
+                </div>
+                <p class="form-help" id="setup-gpu-hint" hidden>NVIDIAドライバー、Container Toolkit、対応Compose環境が必要です。<a href="https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html" target="_blank" rel="noopener noreferrer">公式セットアップ手順</a></p>
+                <label for="setup-command" class="form-label" style="display:block;margin-top:12px">ターミナルで実行するコマンド</label>
+                <textarea id="setup-command" class="form-textarea command-field" readonly rows="2">{{ setup_command_prefix }}docker compose up -d {{ "voicevox" if engine.backend == "voicevox" else "aivisspeech" }}</textarea>
+                <div class="button-row">
+                    <button class="button button-secondary small-button" id="setup-copy" type="button">コマンドをコピー</button>
+                    <span id="setup-copy-status" role="status" class="form-help"></span>
+                </div>
+                <p class="notice">この画面はコマンドを案内するだけで、自動実行しません。既存のエンジンとポートが競合しないことを確認してから実行してください。初回はイメージ取得・モデル準備に時間がかかります。起動後は標準のローカル接続先（AivisSpeech: 127.0.0.1:10101 / VOICEVOX: 127.0.0.1:50021）を必要に応じて保存し、接続状態を再確認してください。</p>
+            </details>
         </section>
-
-        {% if save_result %}
-        <section class="card">
-            <h2>設定保存結果</h2>
-
-            {% if save_result.success %}
-            <div class="status status-success">
-                <span class="status-indicator"></span>
-
-                <div class="status-content">
-                    <p class="status-text">
-                        {{ save_result.message }}
-                    </p>
-
-                    <p class="status-detail">
-                        保存前の設定は
-                        <span class="code-value">
-                            {{ backup_path }}
-                        </span>
-                        にバックアップしました。
-                    </p>
-                </div>
-            </div>
-            {% else %}
-            <div class="status status-error">
-                <span class="status-indicator"></span>
-
-                <div class="status-content">
-                    <p class="status-text">
-                        {{ save_result.message }}
-                    </p>
-                </div>
-            </div>
-            {% endif %}
-        </section>
-        {% endif %}
-
         {% if engine %}
         <section class="card">
             <h2>音声エンジン設定</h2>
+            <p class="form-help" style="margin-bottom:14px">エンジンを切り替えると、そのエンジンの保存済み接続先を表示します。保存するまでは設定は変わりません。役割ごとのエンジンは「声・テスト読み上げ」で設定します。</p>
 
             <form method="post" action="{{ url_for('save_engine_settings') }}">
                 <div class="form-grid">
@@ -774,7 +646,7 @@
 
                 <dl class="settings-list" style="margin-top: 20px;">
                     <div class="settings-row">
-                        <dt>現在の接続先</dt>
+                        <dt>保存済みの基本接続先</dt>
 
                         <dd>
                             <span class="code-value">
@@ -800,11 +672,11 @@
                 </div>
             </form>
 
-            <form class="button-row" method="post" action="{{ url_for('check_engine') }}">
-                <button class="button" type="submit">
-                    接続確認・話者一覧を取得
-                </button>
-            </form>
+            <noscript>
+                <form class="button-row" method="post" action="{{ url_for('check_engine') }}">
+                    <button class="button button-secondary" type="submit">保存済みの基本設定を接続確認</button>
+                </form>
+            </noscript>
 
             <p class="notice">
                 AivisSpeech Engineの標準ポートは
@@ -853,9 +725,13 @@
         </section>
         {% endif %}
 
-        {% if config_loaded %}
+        </div>
+        <div id="panel-voice" class="panel" data-panel="voice" aria-label="声・テスト読み上げ">
         <section class="card">
-            <h2>役割別音声設定</h2>
+            <div class="card-heading">
+                <h2>役割別音声設定</h2>
+                <a class="button button-secondary small-button" href="#panel-engine">エンジンの準備・接続確認</a>
+            </div>
 
             <form method="post" action="{{ url_for('save_voice_profile') }}">
                 <div class="form-grid">
@@ -933,7 +809,13 @@
                         </span>
                     </p>
 
-                    <div class="form-grid" style="margin-top: 20px;">
+                </div>
+                <div class="button-row" style="margin-top:10px">
+                    <button type="button" class="button button-secondary small-button" id="voice-refresh">話者一覧を再取得</button>
+                    <span class="form-help">話者が取得できない場合はエンジンを起動して再取得してください。</span>
+                </div>
+                <div class="voice-layout">
+                    <div class="voice-adjustments">
                         <div class="range-group">
                             <div class="range-header">
                                 <label class="form-label" for="speed-range">
@@ -996,8 +878,6 @@
                                 <span>大きい 2.00</span>
                             </div>
                         </div>
-                    </div>
-
                     <div class="form-group">
                         <label style="
                                 display: flex;
@@ -1013,7 +893,10 @@
                         </label>
                     </div>
 
-                    <div class="form-group" style="margin-top: 20px;">
+                    </div>
+                    <div class="voice-preview">
+                    <h3>テスト読み上げ</h3>
+                    <div class="form-group">
                         <label class="form-label" for="test-text">
                             テスト文章
                         </label>
@@ -1027,11 +910,11 @@
                     </div>
 
                     <div class="button-row">
-                        <button class="button button-test" id="test-speech-button" type="button">
+                        <button class="button button-test" id="test-speech-button" type="button" disabled>
                             選択中の声でテスト
                         </button>
 
-                        <button class="button button-save" type="submit">
+                        <button class="button button-save" id="voice-save-button" type="submit" disabled>
                             選択中の役割へ保存
                         </button>
                     </div>
@@ -1045,7 +928,8 @@
                     </div>
 
                     <audio class="audio-player" id="test-audio" controls></audio>
-
+                    </div>
+                </div>
             </form>
 
             <p class="notice">
@@ -1059,7 +943,8 @@
             </p>
         </section>
 
-        {% if config_loaded %}
+        </div>
+        <div id="panel-speech" class="panel" data-panel="speech" aria-label="読み上げ設定">
         <section class="card">
             <h2>読み上げ基本設定</h2>
 
@@ -1150,9 +1035,8 @@
                 反映には本体の再起動が必要です。
             </p>
         </section>
-        {% endif %}
-
-        {% if config_loaded %}
+        </div>
+        <div id="panel-dictionary" class="panel" data-panel="dictionary" aria-label="辞書">
         <section class="card">
             <h2>辞書設定</h2>
 
@@ -1276,8 +1160,8 @@
             ] %}
 
             {% for label, dictionary in dictionary_groups %}
-            <div class="dictionary-section">
-                <h3>{{ label }}</h3>
+            <details class="dictionary-section" {% if not dictionary.exists or dictionary.files|selectattr("success", "equalto", false)|list %}open{% endif %}>
+                <summary>{{ label }} · {{ dictionary.entry_count }}語 / {{ dictionary.file_count }}件</summary>
 
                 <dl class="settings-list">
                     <div class="settings-row">
@@ -1336,7 +1220,7 @@
                     {% endfor %}
                 </ul>
                 {% endif %}
-            </div>
+            </details>
             {% endfor %}
 
             <p class="notice">
@@ -1351,7 +1235,41 @@
                 ゲーム辞書変更の反映にはAivisVoiceBridge本体の再起動が必要です。
             </p>
         </section>
+        </div>
         {% endif %}
+        <div id="panel-system" class="panel" data-panel="system" aria-label="システム">
+        <section class="card">
+            <h2>設定ファイル</h2>
+
+            {% if config_loaded %}
+            <div class="status status-success">
+                <span class="status-indicator"></span>
+
+                <div class="status-content">
+                    <p class="status-text">
+                        設定ファイルを正常に読み込みました。
+                    </p>
+                </div>
+            </div>
+            {% else %}
+            <div class="status status-error">
+                <span class="status-indicator"></span>
+
+                <div class="status-content">
+                    <p class="status-text">
+                        {{ error_message }}
+                    </p>
+                </div>
+            </div>
+            {% endif %}
+
+            <p class="notice">
+                読み込み先：
+                <span class="code-value">
+                    {{ config_path }}
+                </span>
+            </p>
+        </section>
 
         {% if config_loaded and legacy_configured %}
         <details class="card">
@@ -1413,38 +1331,95 @@
             </p>
         </details>
         {% endif %}
+        </div>
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+        {% if config_loaded %}
         <script>
+            const savedEngineConnections = {{ engine_connections | tojson }};
+            const setupPrefix = {{ setup_command_prefix | tojson }};
+            const engineRequests = new Map();
+            const engineResults = new Map();
+            let initialEngineCheck = false;
+
+            function paintEngineState(backend, state, label, detail) {
+                document.querySelectorAll("[data-engine-state]").forEach(node => {
+                    if (node.dataset.engineState === backend) {
+                        node.dataset.state = state;
+                        node.textContent = label;
+                    }
+                });
+                document.querySelectorAll("[data-engine-detail]").forEach(node => {
+                    if (node.dataset.engineDetail === backend) node.textContent = detail;
+                });
+            }
+
+            function getUsableSpeakers(result) {
+                return Array.isArray(result.speakers) ? result.speakers.filter(speaker =>
+                    Array.isArray(speaker.styles) && speaker.styles.some(style =>
+                        Number.isInteger(style.id) && style.id >= 0)
+                ).map(speaker => ({...speaker, styles: speaker.styles.filter(style =>
+                    Number.isInteger(style.id) && style.id >= 0)})) : [];
+            }
+
+            async function requestEngine(backend, refresh = false) {
+                if (!Object.hasOwn(savedEngineConnections, backend)) throw new Error("音声エンジンを選択してください。");
+                if (engineRequests.has(backend)) return engineRequests.get(backend);
+                if (!refresh && engineResults.has(backend)) return engineResults.get(backend);
+                paintEngineState(backend, "checking", "確認中", "エンジンへ接続しています…");
+                const pending = (async () => {
+                    try {
+                        const response = await fetch("/api/engine-speakers/" + encodeURIComponent(backend), {cache: "no-store"});
+                        const result = await response.json();
+                        if (!response.ok || !result.success) throw new Error(result.message || "接続できませんでした。");
+                        const usable = getUsableSpeakers(result);
+                        const detail = (result.version ? "v" + result.version + " · " : "") + "話者 " + usable.length + "人";
+                        paintEngineState(backend, usable.length ? "ready" : "empty", usable.length ? "接続済み" : "話者なし", detail);
+                        const normalized = {...result, speakers: usable};
+                        engineResults.set(backend, normalized);
+                        return normalized;
+                    } catch (error) {
+                        engineResults.delete(backend);
+                        paintEngineState(backend, "unavailable", "未接続・要確認", error.message || "接続できませんでした。");
+                        throw error;
+                    } finally { engineRequests.delete(backend); }
+                })();
+                engineRequests.set(backend, pending);
+                return pending;
+            }
+
+            const engineRefresh = document.getElementById("engine-refresh");
+            async function checkAllEngines(refresh = false) {
+                engineRefresh.disabled = true;
+                await Promise.allSettled(Object.keys(savedEngineConnections).map(backend => requestEngine(backend, refresh)));
+                engineRefresh.disabled = false;
+            }
+            engineRefresh.addEventListener("click", () => checkAllEngines(true));
+            const setupEngine = document.getElementById("setup-engine");
+            const setupMode = document.getElementById("setup-mode");
+            const setupCommand = document.getElementById("setup-command");
+            const setupCopyStatus = document.getElementById("setup-copy-status");
+            function updateSetupCommand() {
+                const service = setupEngine.value === "voicevox" ? "voicevox" : "aivisspeech";
+                const gpu = setupMode.value === "gpu";
+                setupCommand.value = setupPrefix + "docker compose " +
+                    (gpu ? "-f compose.yaml -f compose.gpu.yaml " : "") + "up -d " + service;
+                document.getElementById("setup-gpu-hint").hidden = !gpu;
+                setupCopyStatus.textContent = "";
+            }
+            setupEngine.addEventListener("change", updateSetupCommand);
+            setupMode.addEventListener("change", updateSetupCommand);
+            document.getElementById("setup-copy").addEventListener("click", async () => {
+                try {
+                    await navigator.clipboard.writeText(setupCommand.value);
+                    setupCopyStatus.textContent = "コピーしました。";
+                } catch (_) {
+                    setupCommand.focus();
+                    setupCommand.select();
+                    setupCopyStatus.textContent = "コマンドを選択しました。Ctrl+Cでコピーしてください。";
+                }
+            });
+            updateSetupCommand();
+
             let speakers = [];
 
             const voiceProfiles =
@@ -1525,10 +1500,24 @@
             const enginePort =
                 document.getElementById("engine-port");
 
-            const defaultEnginePorts =
-                {{ default_engine_ports | tojson }};
-
+            const engineHost = document.getElementById("engine-host");
+            const engineDrafts = Object.fromEntries(Object.entries(savedEngineConnections).map(
+                ([backend, connection]) => [backend, {host: connection.host, port: connection.port}]));
+            let draftBackend = backendSelect.value;
+            const voiceSaveButton = document.getElementById("voice-save-button");
+            const voiceRefresh = document.getElementById("voice-refresh");
+            let voiceInitialized = false;
+            let voiceRequest = 0;
+            let voiceLoading = false;
+            let testBusy = false;
             let currentAudioUrl = null;
+
+            function syncVoiceButtons() {
+                const ready = !voiceLoading && !styleSelect.disabled && styleSelect.value !== "";
+                voiceSaveButton.disabled = !ready;
+                testSpeechButton.disabled = !ready || testBusy;
+                voiceRefresh.disabled = voiceLoading;
+            }
 
             function findInitialSpeakerIndex(
                 preferredSpeakerId
@@ -1639,6 +1628,7 @@
 
 
             function updateSelectionResult() {
+                syncVoiceButtons();
                 const speakerIndex =
                     Number(speakerSelect.value);
 
@@ -1716,74 +1706,42 @@
                 }
             }
 
-            async function loadSpeakersForBackend(
-                backend,
-                preferredStyleId = null
-            ) {
+            async function loadSpeakersForBackend(backend, preferredStyleId = null, refresh = false) {
+                const requestId = ++voiceRequest;
+                voiceLoading = true;
+                speakers = [];
                 speakerSelect.disabled = true;
                 styleSelect.disabled = true;
-
                 speakerSelect.innerHTML = "";
                 styleSelect.innerHTML = "";
-
                 selectedSpeakerName.textContent = "-";
                 selectedStyleName.textContent = "-";
                 selectedStyleId.textContent = "-";
-
+                syncVoiceButtons();
+                showTestStatus(true, "話者一覧を取得しています…");
                 try {
-                    const response = await fetch(
-                        `/api/engine-speakers/${encodeURIComponent(
-                            backend
-                        )}`
-                    );
-
-                    const result = await response.json();
-
-                    if (!response.ok || !result.success) {
-                        throw new Error(
-                            result.message
-                            || "話者一覧を取得できませんでした。"
-                        );
-                    }
-
-                    speakers = Array.isArray(
-                        result.speakers
-                    )
-                        ? result.speakers
-                        : [];
-
-                    if (speakers.length === 0) {
-                        throw new Error(
-                            "利用可能な話者がありません。"
-                        );
-                    }
-
+                    const result = await requestEngine(backend, refresh);
+                    if (requestId !== voiceRequest) return;
+                    speakers = result.speakers;
+                    if (!speakers.length) throw new Error("利用可能な話者・スタイルがありません。");
                     speakerSelect.disabled = false;
-
-                    fillSpeakerSelect(
-                        preferredStyleId
-                    );
-
-                    fillStyleSelect(
-                        preferredStyleId
-                    );
-
-                    showTestStatus(
-                        true,
-                        result.message
-                    );
-
+                    fillSpeakerSelect(preferredStyleId);
+                    fillStyleSelect(preferredStyleId);
+                    showTestStatus(true, result.message);
                 } catch (error) {
+                    if (requestId !== voiceRequest) return;
                     speakers = [];
-
-                    showTestStatus(
-                        false,
-                        error.message
-                        || "話者一覧を取得できませんでした。"
-                    );
+                    speakerSelect.disabled = true;
+                    styleSelect.disabled = true;
+                    showTestStatus(false, (error.message || "話者一覧を取得できませんでした。") +
+                        " エンジンの準備・接続確認を行い、話者一覧を再取得してください。");
+                } finally {
+                    if (requestId === voiceRequest) {
+                        voiceLoading = false;
+                        syncVoiceButtons();
+                    }
                 }
             }
-
 
             async function loadSelectedVoiceProfile() {
                 const profile =
@@ -1827,6 +1785,8 @@
             }
 
             async function playTestSpeech() {
+                if (voiceLoading || testBusy || styleSelect.disabled || styleSelect.value === "") return;
+                const requestId = voiceRequest;
                 const text =
                     testText.value.trim();
 
@@ -1856,7 +1816,8 @@
 
                 clearTestAudio();
 
-                testSpeechButton.disabled = true;
+                testBusy = true;
+                syncVoiceButtons();
                 testSpeechButton.textContent =
                     "音声を生成しています…";
 
@@ -1908,6 +1869,7 @@
                     const audioBlob =
                         await response.blob();
 
+                    if (requestId !== voiceRequest) return;
                     currentAudioUrl =
                         URL.createObjectURL(audioBlob);
 
@@ -1922,21 +1884,22 @@
                     try {
                         await testAudio.play();
                     } catch (error) {
-                        showTestStatus(
+                        if (requestId === voiceRequest) showTestStatus(
                             true,
                             "音声を生成しました。再生ボタンを押してください。"
                         );
                     }
 
                 } catch (error) {
-                    showTestStatus(
+                    if (requestId === voiceRequest) showTestStatus(
                         false,
                         error.message
                         || "テスト音声を生成できませんでした。"
                     );
 
                 } finally {
-                    testSpeechButton.disabled = false;
+                    testBusy = false;
+                    syncVoiceButtons();
                     testSpeechButton.textContent =
                         "選択中の声でテスト";
                 }
@@ -2002,15 +1965,25 @@
                 }
             );
 
-            loadSelectedVoiceProfile().catch(
-                (error) => {
-                    showTestStatus(
-                        false,
-                        error.message
-                        || "音声設定を読み込めませんでした。"
-                    );
+            voiceRefresh.addEventListener("click", () => {
+                const saved = getSelectedVoiceProfile();
+                const backend = profileBackendSelect.value;
+                const preferred = styleSelect.value !== "" ? Number(styleSelect.value) :
+                    (saved.backend === backend ? saved.speaker : null);
+                clearTestAudio();
+                loadSpeakersForBackend(backend, preferred, true);
+            });
+            document.addEventListener("avb-panel", event => {
+                if (["home", "engine"].includes(event.detail) && !initialEngineCheck) {
+                    initialEngineCheck = true;
+                    checkAllEngines();
                 }
-            );
+                if (event.detail === "voice" && !voiceInitialized) {
+                    voiceInitialized = true;
+                    loadSelectedVoiceProfile().catch(error =>
+                        showTestStatus(false, error.message || "音声設定を読み込めませんでした。"));
+                }
+            });
 
             function getSelectedVoiceProfile() {
                 const profileName =
@@ -2026,62 +1999,61 @@
                 };
             }
 
-            if (backendSelect && enginePort) {
-                backendSelect.addEventListener(
-                    "change",
-                    () => {
-                        const selectedBackend =
-                            backendSelect.value;
-
-                        const defaultPort =
-                            defaultEnginePorts[selectedBackend];
-
-                        if (defaultPort) {
-                            enginePort.value =
-                                String(defaultPort);
-                        }
-                    }
-                );
-            }
+            backendSelect.addEventListener("change", () => {
+                if (Object.hasOwn(engineDrafts, draftBackend)) {
+                    engineDrafts[draftBackend] = {host: engineHost.value, port: enginePort.value};
+                }
+                draftBackend = backendSelect.value;
+                const draft = engineDrafts[draftBackend];
+                if (draft) {
+                    engineHost.value = draft.host;
+                    enginePort.value = String(draft.port);
+                }
+            });
 
         </script>
         {% endif %}
 
-        <footer class="footer">
-            AivisVoiceBridge v{{ app_version }}
-        </footer>
-
-    </main>
-
+        </main>
+    </div>
     <script>
-        const backendSelect =
-            document.getElementById("backend-select");
-
-        const enginePort =
-            document.getElementById("engine-port");
-
-        const defaultEnginePorts =
-            {{ default_engine_ports | tojson }};
-
-        if (backendSelect && enginePort) {
-            backendSelect.addEventListener(
-                "change",
-                () => {
-                    const selectedBackend =
-                        backendSelect.value;
-
-                    const defaultPort =
-                        defaultEnginePorts[selectedBackend];
-
-                    if (defaultPort) {
-                        enginePort.value =
-                            String(defaultPort);
-                    }
-                }
-            );
-        }
+        (() => {
+            const panels = Array.from(document.querySelectorAll("[data-panel]"));
+            const menu = Array.from(document.querySelectorAll("[data-nav]"));
+            const main = document.querySelector("main[data-initial-panel]");
+            const title = document.getElementById("page-title");
+            const valid = name => panels.some(panel => panel.dataset.panel === name);
+            const fromHash = () => location.hash.startsWith("#panel-") ? location.hash.slice(7) : "";
+            function show(name, scroll = false) {
+                if (!valid(name)) name = "home";
+                panels.forEach(panel => { panel.hidden = panel.dataset.panel !== name; });
+                menu.forEach(link => {
+                    if (link.dataset.nav === name) {
+                        link.setAttribute("aria-current", "page");
+                        title.textContent = link.dataset.label;
+                    } else link.removeAttribute("aria-current");
+                });
+                document.title = title.textContent + " | AivisVoiceBridge";
+                document.dispatchEvent(new CustomEvent("avb-panel", {detail: name}));
+                if (scroll) window.scrollTo(0, 0);
+            }
+            document.addEventListener("click", event => {
+                const link = event.target.closest('a[href^="#panel-"]');
+                if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                const name = link.getAttribute("href").slice(7);
+                if (!valid(name)) return;
+                event.preventDefault();
+                if (fromHash() !== name) history.pushState(null, "", "#panel-" + name);
+                show(name, true);
+            });
+            window.addEventListener("hashchange", () => show(fromHash(), true));
+            const preferred = main.dataset.initialPanel;
+            if (valid(fromHash())) show(fromHash());
+            else if (valid(preferred)) {
+                history.replaceState(null, "", "#panel-" + preferred);
+                show(preferred);
+            } else show(fromHash());
+        })();
     </script>
-
 </body>
-
 </html>

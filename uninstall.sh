@@ -57,6 +57,7 @@ echo "before continuing."
 echo ""
 echo "The following directory will be removed:"
 echo "  $VENV_DIR"
+echo "This installation's desktop launcher will also be removed."
 echo ""
 echo "The following items will be preserved:"
 echo "  - Configuration files"
@@ -67,6 +68,7 @@ echo "  - Virtual environment backups"
 echo "  - uv and managed Python installations"
 echo "  - System packages"
 echo "  - TTS engines"
+echo "  - Desktop launch logs and other user data"
 echo ""
 
 # Confirm uninstallation
@@ -75,6 +77,10 @@ read -r -p "Remove the virtual environment? [y/N]: " answer
 
 case "$answer" in
     y|Y|yes|YES)
+        if ! /usr/bin/python3 -B -m commands.desktop --unregister; then
+            echo "Desktop registration needs review. No virtual environment was removed."
+            exit 1
+        fi
         rm -rf -- "$VENV_DIR"
         ;;
     *)

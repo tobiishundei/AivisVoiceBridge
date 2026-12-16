@@ -1,288 +1,109 @@
-"""
-常駐音声プレイヤーの子プロセス。
-
-Tkinterのウィンドウとsounddeviceの音声ストリームを、
-専用プロセスのメインスレッドで管理する。
-
-親プロセスからmultiprocessing.Queue経由でWAVデータを受け取り、
-音声再生と簡易レベルメーター表示を行う。
-"""
+"""GUIから独立した常駐音声プレイヤー。子プロセスのみで音声を出力する。"""
 
 import io
+import json
+import os
 import queue
+import signal
 import wave
 
 import numpy as np
-import sounddevice as sd
-import tkinter as tk
-import signal
 
 SAMPLE_RATE = 48000
 CHANNELS = 2
 BLOCK_SIZE = 1024
-METER_BARS = 18
+APP_ID = "io.github.tobiishundei.AivisVoiceBridge"
 
 
-def run_persistent_player(
-    command_queue,
-    event_queue,
-    app_name: str,
-):
-    """
-    常駐音声プレイヤープロセスを実行する。
-    """
-
-    signal.signal(
-        signal.SIGINT,
-        signal.SIG_IGN,
-    )
-
-    player = PersistentPlayer(
-        command_queue=command_queue,
-        event_queue=event_queue,
-        app_name=app_name,
-    )
-
-    player.run()
+def run_persistent_player(command_queue, event_queue, app_name: str, level_value):
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    PersistentPlayer(command_queue, event_queue, app_name, level_value).run()
 
 
 class PersistentPlayer:
-    """
-    常駐ウィンドウと音声ストリームを管理する。
-    """
-
-    def __init__(
-        self,
-        command_queue,
-        event_queue,
-        app_name: str,
-    ):
+    def __init__(self, command_queue, event_queue, app_name, level_value):
         self.command_queue = command_queue
         self.event_queue = event_queue
         self.app_name = app_name
-
-        self.root = None
+        self.level_value = level_value
         self.stream = None
-
         self.current_item = None
         self.current_position = 0
-
         self.playback_queue = queue.Queue()
         self.completed_queue = queue.Queue()
-
         self.level = 0.0
         self.running = True
 
-        self.status_label = None
-        self.meter = None
-        self.bars = []
-
     def run(self):
-        """
-        GUIと音声ストリームを開始する。
-        """
         try:
-            self._create_window()
-            self._start_audio_stream()
-
-            device = sd.query_devices(
-                kind="output"
-            )
-
-            self.event_queue.put({
-                "type": "ready",
-                "device": device["name"],
-            })
-
-            self.root.after(
-                20,
-                self._poll_commands,
-            )
-
-            self.root.after(
-                50,
-                self._update_meter,
-            )
-
-            self.root.mainloop()
-
+            device = self._start_audio_stream()
+            self.event_queue.put({"type": "ready", "device": device})
+            while self.running:
+                if not self.stream.active:
+                    raise RuntimeError("常駐音声ストリームが停止しました。")
+                self._publish_level()
+                self._send_completed_events()
+                try:
+                    command = self.command_queue.get(timeout=0.02)
+                except queue.Empty:
+                    continue
+                if command.get("type") == "play":
+                    self._handle_play_command(command)
+                elif command.get("type") == "stop":
+                    self.running = False
         except Exception as exc:
-            self.event_queue.put({
-                "type": "error",
-                "message": str(exc),
-            })
-
+            self.event_queue.put({"type": "error", "message": str(exc)})
         finally:
             self._shutdown()
 
-    def _create_window(self):
-        """
-        常駐ウィンドウを作成する。
-        """
-        self.root = tk.Tk()
-
-        self.root.title(
-            f"{self.app_name} Audio Output"
-        )
-
-        self.root.geometry("380x125")
-        self.root.resizable(False, False)
-
-        title_label = tk.Label(
-            self.root,
-            text=self.app_name,
-            font=(
-                "TkDefaultFont",
-                13,
-                "bold",
-            ),
-        )
-
-        title_label.pack(
-            pady=(12, 2)
-        )
-
-        self.status_label = tk.Label(
-            self.root,
-            text="待機中",
-        )
-
-        self.status_label.pack(
-            pady=(0, 8)
-        )
-
-        self.meter = tk.Canvas(
-            self.root,
-            width=340,
-            height=34,
-            highlightthickness=0,
-        )
-
-        self.meter.pack()
-
-        bar_width = 14
-        gap = 4
-        start_x = 4
-
-        for index in range(
-            METER_BARS
-        ):
-            x1 = (
-                start_x
-                + index
-                * (bar_width + gap)
-            )
-
-            bar = self.meter.create_rectangle(
-                x1,
-                26,
-                x1 + bar_width,
-                30,
-                fill="#b0b0b0",
-                outline="",
-            )
-
-            self.bars.append(bar)
-
-        self.root.protocol(
-            "WM_DELETE_WINDOW",
-            self.root.iconify,
-        )
-
     def _start_audio_stream(self):
-        """
-        常駐音声ストリームを開始する。
-        """
+        # Only the audio subprocess receives these settings; set them before
+        # PortAudio loads ALSA. The actual executable remains Python.
+        props = json.dumps({
+            "application.name": self.app_name,
+            "application.id": APP_ID,
+            "node.name": self.app_name,
+            "node.description": self.app_name,
+            "media.name": self.app_name,
+        }, ensure_ascii=False, separators=(",", ":"))
+        os.environ["PIPEWIRE_ALSA"] = props
+        os.environ["PIPEWIRE_PROPS"] = props
+        import sounddevice as sd
+
         self.stream = sd.OutputStream(
-            samplerate=SAMPLE_RATE,
-            channels=CHANNELS,
-            dtype="float32",
-            blocksize=BLOCK_SIZE,
-            callback=self._audio_callback,
+            samplerate=SAMPLE_RATE, channels=CHANNELS, dtype="float32",
+            blocksize=BLOCK_SIZE, callback=self._audio_callback,
         )
-
         self.stream.start()
+        return sd.query_devices(kind="output")["name"]
 
-    def _poll_commands(self):
-        """
-        親プロセスからの指示を確認する。
-        """
-        if not self.running:
-            return
-
-        while True:
+    def _publish_level(self):
+        # Never take an interprocess lock in the real-time audio callback.
+        # A busy or abandoned shared lock must not block playback or shutdown.
+        lock = self.level_value.get_lock()
+        if lock.acquire(False):
             try:
-                command = (
-                    self.command_queue.get_nowait()
-                )
-            except queue.Empty:
-                break
+                self.level_value.value = self.level
+            finally:
+                lock.release()
 
-            command_type = command.get(
-                "type"
-            )
-
-            if command_type == "play":
-                self._handle_play_command(
-                    command
-                )
-
-            elif command_type == "stop":
-                self.running = False
-                self.root.quit()
-                return
-
-        self._send_completed_events()
-
-        self.root.after(
-            20,
-            self._poll_commands,
-        )
-
-    def _handle_play_command(
-        self,
-        command: dict,
-    ):
-        """
-        WAV再生指示をキューへ追加する。
-        """
+    def _handle_play_command(self, command):
         item_id = command["id"]
-        wav_data = command["wav"]
-
         try:
-            samples = self._decode_wav(
-                wav_data
-            )
-
+            samples = self._decode_wav(command["wav"])
         except Exception as exc:
-            self.event_queue.put({
-                "type": "playback_error",
-                "id": item_id,
-                "message": str(exc),
-            })
+            self.event_queue.put({"type": "playback_error", "id": item_id,
+                                  "message": str(exc)})
             return
-
-        self.playback_queue.put({
-            "id": item_id,
-            "samples": samples,
-        })
+        self.playback_queue.put({"id": item_id, "samples": samples})
 
     def _send_completed_events(self):
-        """
-        再生完了イベントを親プロセスへ返す。
-        """
         while True:
             try:
-                item_id = (
-                    self.completed_queue.get_nowait()
-                )
+                item_id = self.completed_queue.get_nowait()
             except queue.Empty:
                 break
-
-            self.event_queue.put({
-                "type": "completed",
-                "id": item_id,
-            })
+            self.event_queue.put({"type": "completed", "id": item_id})
 
     def _audio_callback(
         self,
@@ -368,69 +189,6 @@ class PersistentPlayer:
 
         self.current_item = None
         self.current_position = 0
-
-    def _update_meter(self):
-        """
-        レベルメーターと状態表示を更新する。
-        """
-        if not self.running:
-            return
-
-        active_bars = round(
-            self.level * METER_BARS
-        )
-
-        playing = (
-            self.current_item is not None
-            or not self.playback_queue.empty()
-        )
-
-        self.status_label.config(
-            text=(
-                "再生中"
-                if playing
-                else "待機中"
-            )
-        )
-
-        for index, bar in enumerate(
-            self.bars
-        ):
-            active = (
-                index < active_bars
-            )
-
-            height = (
-                26
-                if active
-                else 4
-            )
-
-            x1, _, x2, _ = (
-                self.meter.coords(bar)
-            )
-
-            self.meter.coords(
-                bar,
-                x1,
-                30 - height,
-                x2,
-                30,
-            )
-
-            self.meter.itemconfig(
-                bar,
-                fill=(
-                    "#202020"
-                    if active
-                    else "#b0b0b0"
-                ),
-            )
-
-        self.root.after(
-            50,
-            self._update_meter,
-        )
 
     def _decode_wav(
         self,
@@ -583,23 +341,12 @@ class PersistentPlayer:
         return result
 
     def _shutdown(self):
-        """
-        音声ストリームとウィンドウを終了する。
-        """
         self.running = False
-
+        self.level = 0.0
+        self._publish_level()
         if self.stream is not None:
             try:
                 self.stream.stop()
             finally:
                 self.stream.close()
-
-            self.stream = None
-
-        if self.root is not None:
-            try:
-                self.root.destroy()
-            except tk.TclError:
-                pass
-
-            self.root = None
+                self.stream = None

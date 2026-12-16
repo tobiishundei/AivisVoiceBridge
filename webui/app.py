@@ -1,8 +1,10 @@
 import json
 import hmac
 import secrets
+import shlex
 import signal
 import socket
+import threading
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -11,10 +13,11 @@ from urllib.request import Request as UrlRequest
 from urllib.request import urlopen
 
 from flask import Flask, Response, jsonify, render_template, request
-from werkzeug.serving import WSGIRequestHandler
+from werkzeug.serving import WSGIRequestHandler, make_server
 
 from core.config import public_client_id, TwitchConfigurationError
 from webui.public_control import PublicControl, ControlError
+from webui.instance import HOST, PORT, URL, WEB_LOCK, InstanceLease, InstanceBusy, identity
 
 from core.secure_storage import (
     copy_private_file,
@@ -24,10 +27,10 @@ from core.secure_storage import (
 
 
 class QuietPollingRequestHandler(WSGIRequestHandler):
-    """Keep errors, actions and app logs; omit only successful status polling."""
+    """Keep errors, actions and app logs; omit only successful status and meter polling."""
     def log_request(self, code="-", size="-"):
         if (getattr(self, "command", None) == "GET" and
-                getattr(self, "path", None) == "/api/public/status" and str(code) == "200"):
+                getattr(self, "path", None) in ("/api/public/status", "/api/audio/level", "/api/app/instance") and str(code) == "200"):
             return
         super().log_request(code, size)
 
@@ -37,6 +40,9 @@ app = Flask(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 control = PublicControl(PROJECT_ROOT)
+_server = None
+_quit_lock = threading.Lock()
+_quit_requested = False
 CONTROL_CSRF = secrets.token_urlsafe(32)
 CONFIG_PATH = PROJECT_ROOT / "settings" / "config.json"
 CONFIG_BACKUP_PATH = PROJECT_ROOT / "settings" / "config.json.backup"
@@ -1408,6 +1414,11 @@ def render_index(
             legacy_configured=all(key in config for key in ("client_id", "client_secret", "channel", "redirect_uri", "token_file", "scopes")),
             error_message=None,
             engine=engine,
+            engine_connections={
+                backend: get_engine_information_by_backend(config, backend)
+                for backend in TTS_BACKEND_NAMES
+            },
+            setup_command_prefix="cd -- " + shlex.quote(str(PROJECT_ROOT)) + " && ",
             config_path=str(CONFIG_PATH),
             backup_path=str(CONFIG_BACKUP_PATH),
             connection_result=connection_result,
@@ -1527,11 +1538,53 @@ def control_request_valid():
     return hmac.compare_digest(request.headers.get("X-AVB-CSRF", "").encode(), CONTROL_CSRF.encode())
 
 
+@app.get("/api/app/instance")
+def app_instance():
+    # Nonsecret identity used only to distinguish this installation from a
+    # different service on the fixed loopback port.
+    return jsonify(identity(PROJECT_ROOT))
+
+
+@app.post("/api/app/quit")
+def app_quit():
+    global _quit_requested
+    if not control_request_valid():
+        return jsonify(message="操作画面を開き直してください。"), 403
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or body.get("confirm") is not True:
+        return jsonify(message="終了の確認が必要です。"), 400
+    with _quit_lock:
+        server = _server
+        if server is None:
+            return jsonify(message="このWeb UIを終了できません。"), 409
+        if _quit_requested:
+            return jsonify(success=True)
+        state = control.prepare_quit()
+        if state == "blocked":
+            return jsonify(message="認証情報の保存または停止状態を確認してから終了してください。"), 409
+        if state == "pending":
+            control.stop()
+            return jsonify(success=True, pending=True), 202
+        _quit_requested = True
+    response = jsonify(success=True)
+    def after_response():
+        threading.Thread(target=server.shutdown, name="AVB-WebUI-Quit", daemon=True).start()
+    response.call_on_close(after_response)
+    return response
+
+
 @app.get("/api/public/status")
 def public_status():
     if not control_request_valid():
         return jsonify(message="操作画面を開き直してください。"), 403
     return jsonify(control.state())
+
+
+@app.get("/api/audio/level")
+def audio_level():
+    if not control_request_valid():
+        return jsonify(message="操作画面を開き直してください。"), 403
+    return jsonify(control.audio_level())
 
 
 @app.post("/api/public/action")
@@ -2502,34 +2555,39 @@ def test_speech():
         }), 500
 
 def main():
-    """
-    設定専用Webサーバーを起動する。
-    """
-    print("AivisVoiceBridge Web UI")
-    print(
-        "ブラウザで "
-        "http://127.0.0.1:17564 "
-        "を開いてください。"
-    )
+    """Start one local server and close all application resources on exit."""
+    global _server
+    print("AivisVoiceBridge Web UI", flush=True)
+    try:
+        lease = InstanceLease(WEB_LOCK, PROJECT_ROOT)
+    except InstanceBusy:
+        print("このインストールのWeb UIは既に起動中です。", flush=True)
+        return 1
 
     def terminate(_signum, _frame):
         raise KeyboardInterrupt
 
     previous = signal.signal(signal.SIGTERM, terminate)
     try:
-        app.run(
-            host="127.0.0.1",
-            port=17564,
-            debug=False,
-            use_reloader=False,
-            request_handler=QuietPollingRequestHandler,
-        )
+        with lease:
+            try:
+                server = make_server(HOST, PORT, app, threaded=True, request_handler=QuietPollingRequestHandler)
+                _server = server
+                print("ブラウザで " + URL + " を開いてください。", flush=True)
+                server.serve_forever()
+            except KeyboardInterrupt:
+                pass
+            finally:
+                server, _server = _server, None
+                try:
+                    if server is not None:
+                        server.server_close()
+                finally:
+                    control.shutdown()
     finally:
-        try:
-            control.shutdown()
-        finally:
-            signal.signal(signal.SIGTERM, previous)
+        signal.signal(signal.SIGTERM, previous)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -78,6 +78,7 @@ class PublicControl:
         self._code = None
         self._deadline = 0
         self._receiving = False
+        self._audio_backend = None
         self._login = None
         self._cancel = False
         self._closing = False
@@ -99,6 +100,13 @@ class PublicControl:
             saved["storage_message"] = saved["storage_message"] or "起動ロック（.avb-runtime.lock）の保存先・権限を確認してください。"
             external = False
         return {**saved, **view, "external": external}
+
+    def audio_level(self):
+        # Separate from auth status polling: never read token/disk data at meter rate.
+        with self._lock:
+            backend = self._audio_backend if self._phase == "running" else None
+        level = backend.level_snapshot() if backend is not None else None
+        return {"available": level is not None, "level": level if level is not None else 0.0}
 
     def repair_permissions(self, expected_mode):
         # Confirmation is checked by the Web API before arriving here.
@@ -229,8 +237,11 @@ class PublicControl:
             await client.disconnect_saved_local()
         else:
             await application.start()
+            from audio.persistent_output import PersistentAudioOutput
+            backend = application.audio.output_backend
             with self._lock:
                 if not self._cancel:
+                    self._audio_backend = backend if isinstance(backend, PersistentAudioOutput) else None
                     self._phase = "running"
             task = asyncio.create_task(application.wait())
             try:
@@ -274,6 +285,7 @@ class PublicControl:
                 self._task = None
                 self._code = None
                 self._receiving = False
+                self._audio_backend = None
                 self._login = None
                 self._phase = "stopping"
             if holder:
@@ -303,11 +315,25 @@ class PublicControl:
                 self._receiving = False
                 self._phase = "blocked" if self._fenced else "idle"
 
-    def shutdown(self):
+    def prepare_quit(self):
+        """Keep the Web UI available until an active operation can stop safely."""
+        with self._lock:
+            if self._fenced or self._phase == "save_pending":
+                return "blocked"
+            if self._lease is not None or self._phase != "idle":
+                return "pending"
+            self._closing = True
+            return "ready"
+
+    def request_shutdown(self):
         with self._lock:
             self._closing = True
-            worker = self._thread
         self.stop()
+
+    def shutdown(self):
+        self.request_shutdown()
+        with self._lock:
+            worker = self._thread
         if worker is not None:
             worker.join()
         with self._lock:
