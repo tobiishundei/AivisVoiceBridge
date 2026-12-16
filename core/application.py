@@ -5,6 +5,8 @@ AivisVoiceBridge アプリケーション本体の組み立てを行う。
 実際の処理は TwitchClient、SpeechWorker、各 service に委譲する。
 """
 
+import asyncio
+
 from audio.audio_engine import AudioEngine
 from audio.factory import create_audio_output
 from core.logger import setup_logger
@@ -14,7 +16,7 @@ from services.voice_profile_manager import VoiceProfileManager
 from speech.queue import SpeechQueue
 from speech.worker import SpeechWorker
 from tts.factory import create_tts_engine_manager
-from twitch.twitch_client import TwitchClient
+from twitch.twitch_client import create_twitch_client
 from music.music_service import MusicService
 
 class Application:
@@ -22,7 +24,7 @@ class Application:
     AivisVoiceBridge の主要コンポーネントを束ねるクラス。
     """
 
-    def __init__(self, config):
+    def __init__(self, config, *, login=False):
         self.config = config
         self.logger = setup_logger()
 
@@ -42,15 +44,18 @@ class Application:
             self.audio,
         )
 
-        self.client = TwitchClient(
+        self.client = create_twitch_client(
             config,
             self.logger,
             self.queue,
             self.dictionary,
             self.policy,
+            login=login,
         )
 
-        self.music = MusicService(
+        self.public = config.public_client_id is not None
+        self._worker_started = False
+        self.music = None if self.public else MusicService(
             self.client,
             self.logger,
         )
@@ -90,25 +95,49 @@ class Application:
         return AudioEngine(output)
 
     async def start(self):
-        """
-        アプリケーションを起動する。
-
-        ここでは各コンポーネントの開始のみ行う。
-        常駐のための待機処理は main.py 側で行う。
-        """
-
+        """Public OAuthでは認証の確認後に音声出力を開き、最後に購読する。"""
+        if self.public:
+            await self.client.prepare()
+        self._worker_started = True
+        # Let the player finish its startup handshake even if Ctrl+C arrives.
+        startup = asyncio.create_task(self.worker.start())
+        try:
+            await asyncio.shield(startup)
+        except asyncio.CancelledError:
+            await asyncio.gather(startup, return_exceptions=True)
+            raise
+        await self.client.start()
+        if self.music is not None:
+            await self.music.start()
         self.logger.info("AivisVoiceBridge started")
 
-        await self.worker.start()
-        await self.client.start()
-        await self.music.start()
+    async def wait(self):
+        if self.public:
+            await self.client.run()
+        else:
+            while True:
+                await asyncio.sleep(1)
+
+    async def _stop_worker(self):
+        if self._worker_started:
+            self._worker_started = False
+            await self.worker.stop()
 
     async def stop(self):
-        """
-        アプリケーションを停止する。
-        """
-
-        await self.music.stop()
-        await self.client.stop()
-        await self.worker.stop()
+        """部分起動時や停止失敗時も、他のコンポーネントを解放する。"""
+        if self.public:
+            # The owner no longer dispatches chat. Silence playback before any
+            # delayed shutdown for an unsaved refresh response.
+            try:
+                await self._stop_worker()
+            finally:
+                await self.client.stop()
+        else:
+            try:
+                await self.music.stop()
+            finally:
+                try:
+                    await self.client.stop()
+                finally:
+                    await self._stop_worker()
         self.logger.info("Application stopped")

@@ -33,6 +33,20 @@ class TwitchAuthenticationError(RuntimeError):
     pass
 
 
+def create_twitch_client(config, logger, queue, dictionary, policy, *, login=False):
+    """Choose explicitly. A Public OAuth error must never enter legacy OAuth."""
+    if config.public_client_id is not None:
+        from twitch.public_chat import PublicChatClient
+
+        return PublicChatClient(
+            config.public_client_id, logger,
+            ChatHandler(logger, queue, dictionary, policy), login=login,
+        )
+    if login:
+        raise TwitchAuthenticationError("--twitch-login には --twitch-public が必要です。")
+    return TwitchClient(config, logger, queue, dictionary, policy)
+
+
 class TwitchClient:
     """
     Twitch接続とチャット購読を管理するクライアント。
@@ -143,27 +157,6 @@ class TwitchClient:
                 " およびネットワーク接続を確認してください。"
                 f" ({type(error).__name__})"
             ) from None
-
-    async def _load_current_user(self):
-        """
-        認証済みユーザー情報を取得する。
-        """
-
-        self.user = await first(
-            self.twitch.get_users()
-        )
-
-        self.logger.info(
-            "Connected!"
-        )
-
-        self.logger.info(
-            f"Logged in as : {self.user.display_name}"
-        )
-
-        self.logger.info(
-            f"User ID      : {self.user.id}"
-        )
 
     async def _start_eventsub(self):
         """

@@ -13,7 +13,7 @@ import logging
 import threading
 
 from twitchAPI.eventsub.websocket import EventSubWebsocket
-from twitchAPI.type import AuthType
+from twitchAPI.type import AuthType, UnauthorizedException
 
 
 logger = logging.getLogger(__name__)
@@ -547,3 +547,116 @@ class ManagedEventSub(EventSubWebsocket):
         logger.debug(
             "EventSubワーカースレッドの終了を確認しました。"
         )
+
+
+class ChatEventSub(ManagedEventSub):
+    """自分のチャンネルを一つだけ購読する。SDKの通信状態はソケット側で扱う。"""
+
+    def __init__(self, twitch, *, owner_loop, can_subscribe):
+        super().__init__(twitch)
+        # The SDK can log raw reconnect URLs and response details.
+        self.logger = logging.Logger("AVB.EventSub")
+        self.logger.addHandler(logging.NullHandler())
+        self.logger.propagate = False
+        self._owner_loop = owner_loop
+        self._can_subscribe = can_subscribe
+        self._chat = None
+        self._registering = False
+        self._unauthorized = threading.Event()
+        self._revoked = threading.Event()
+        self._failed = threading.Event()
+
+    @property
+    def problem(self) -> str | None:
+        if self._revoked.is_set():
+            return "revoked"
+        if self._unauthorized.is_set():
+            return "unauthorized"
+        if self._failed.is_set() or self._managed_worker_finished.is_set():
+            return "disconnected"
+        return None
+
+    async def listen_chat(self, user_id, callback):
+        """購読の登録・再登録は同じスレッドで行う。"""
+        loop = self._socket_loop
+        if loop is None or loop.is_closed() or self._chat is not None:
+            raise ManagedEventSubError("EventSubの購読を開始できません。")
+
+        async def register():
+            if self._registering or self._chat is not None:
+                raise ManagedEventSubError("購読が重複しています。")
+            self._registering = True
+            try:
+                args = (user_id, user_id, callback)
+                sub = await self.listen_channel_chat_message(*args)
+                if sub:
+                    self._chat = args
+                return sub
+            finally:
+                self._registering = False
+
+        task = register()
+        try:
+            pending = asyncio.run_coroutine_threadsafe(task, loop)
+        except RuntimeError:
+            task.close()
+            raise ManagedEventSubError("EventSubは停止しました。") from None
+        async with asyncio.timeout(30):
+            return await asyncio.wrap_future(pending)
+
+    async def _build_request_header(self):
+        # The SDK's transport runs on the socket loop. Check and fetch the
+        # currently applied credential on the TokenManager's owner loop only.
+        async def build():
+            if not self._can_subscribe():
+                raise ManagedEventSubError("購読できる認証状態ではありません。")
+            return await super(ChatEventSub, self)._build_request_header()
+
+        task = build()
+        try:
+            pending = asyncio.run_coroutine_threadsafe(task, self._owner_loop)
+        except RuntimeError:
+            task.close()
+            raise ManagedEventSubError("アプリケーションは停止しました。") from None
+        return await asyncio.wrap_future(pending)
+
+    async def _api_post_request(self, *args, **kwargs):
+        # 4.5.0's _subscribe discards HTTP status on EventSubSubscriptionError.
+        try:
+            response = await super()._api_post_request(*args, **kwargs)
+        except UnauthorizedException:
+            self._unauthorized.set()
+            raise
+        if response.status == 401:
+            self._unauthorized.set()
+        return response
+
+    async def _resubscribe(self):
+        # A fresh session needs one subscription. The SDK normally swallows
+        # these errors, leaving a live socket with no usable subscription.
+        if self._managed_shutdown_requested.is_set() or self.problem:
+            return
+        if self._registering:
+            self._failed.set()
+            return
+        if self._chat is None:
+            return
+        self._registering = True
+        self._active_subscriptions.clear()
+        self._callbacks.clear()
+        try:
+            async with asyncio.timeout(30):
+                if not await self.listen_channel_chat_message(*self._chat):
+                    self._failed.set()
+        except UnauthorizedException:
+            self._unauthorized.set()
+        except Exception:
+            self._failed.set()
+        finally:
+            self._registering = False
+
+    async def _handle_revocation(self, data):
+        subscription = data.get("payload", {}).get("subscription", {})
+        if subscription.get("id") in self._active_subscriptions:
+            self._revoked.set()
+        await super()._handle_revocation(data)

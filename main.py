@@ -14,6 +14,7 @@ from core.application import Application
 from core.config import (
     TwitchConfigurationError,
     load_config,
+    load_public_config,
     validate_twitch_credentials,
 )
 from twitch.twitch_client import TwitchAuthenticationError
@@ -25,7 +26,7 @@ def parse_args():
     """
 
     parser = argparse.ArgumentParser(
-        description="AivisVoiceBridge"
+        description="AivisVoiceBridge", allow_abbrev=False
     )
 
     parser.add_argument(
@@ -34,21 +35,33 @@ def parse_args():
         help="Play a long test voice for OBS audio setup",
     )
 
-    return parser.parse_args()
+    parser.add_argument(
+        "--twitch-public", action="store_true",
+        help="Public OAuthで自分のチャンネルを読み上げる（楽曲投稿なし）",
+    )
+    parser.add_argument(
+        "--twitch-login", action="store_true",
+        help="--twitch-public と併用して新規認証または同一ユーザーの再認証を行う",
+    )
+    args = parser.parse_args()
+    if args.twitch_login and not args.twitch_public:
+        parser.error("--twitch-login には --twitch-public が必要です。")
+    if args.audio_test and args.twitch_public:
+        parser.error("--audio-test と --twitch-public は同時に使用できません。")
+    return args
 
 
-async def run_application(config):
+async def run_application(config, *, login=False):
     """
     通常モードでアプリケーションを起動し、終了まで待機する。
     """
 
-    app = Application(config)
+    app = Application(config, login=login)
 
     try:
         await app.start()
 
-        while True:
-            await asyncio.sleep(1)
+        await app.wait()
 
     finally:
         await app.stop()
@@ -60,6 +73,18 @@ async def async_main():
     """
 
     args = parse_args()
+    if args.twitch_public:
+        config = load_public_config()
+        try:
+            await run_application(config, login=args.twitch_login)
+        except TwitchAuthenticationError:
+            raise
+        except Exception:
+            raise TwitchAuthenticationError(
+                "読み上げを継続できません。音声設定と接続状態を確認してください。"
+            ) from None
+        return
+
     config = load_config()
 
     if args.audio_test:

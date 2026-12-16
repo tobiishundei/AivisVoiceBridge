@@ -1,7 +1,7 @@
 """Public OAuth token manager: ownership, startup, validation and refresh.
 
 Authorization, revocation, recovery and residual-file handling are explicit
-operations. Chat integration is a subsequent stage. The root
+operations. Chat consumers use chat_identity() on the owner loop. The root
 descriptor and clients are borrowed. Single event loop; callbacks must not
 re-enter the manager. A status snapshot is not chat gating.
 """
@@ -363,6 +363,35 @@ class TokenManager:
         if self._status_write_failed and self._status.error_code is None:
             return replace(self._status, error_code=AuthErrorCode.STATUS_WRITE_FAILED)
         return self._status
+
+    def chat_identity(self) -> tuple[str, int] | None:
+        """Check the live owner and the actual applied token, never a status file.
+
+        Must run on this manager's event loop. No token leaves this method.
+        A pending rotation, incomplete write or expired validation closes the gate.
+        """
+        self._bind_loop()
+        if (self._stopped or self._shutdown_requested or self._lock_fd is None
+                or self._ownership_fenced or self._rotation_fenced):
+            return None
+        try:
+            self._ensure_owned()
+        except Exception as exc:
+            self._lose_ownership(exc)
+            return None
+        token = self._applied_token
+        if (token is None or token is not self._saved_token
+                or self._pending_token is not None or self._delete_pending
+                or self._rotation_pending or self._authorization_pending
+                or token.validation_state is not ValidationState.VERIFIED
+                or token.refresh_state is not RefreshState.IDLE
+                or token.disconnect_state is not DisconnectState.NONE
+                or not token.user_id or token.user_id != token.expected_user_id
+                or token.client_id != self._oauth.client_id
+                or not all(scope in token.scopes for scope in TWITCH_SCOPES)
+                or not self._active_valid()):
+            return None
+        return token.user_id, token.generation
 
     def _publish_status(self) -> None:
         # Only the lock owner may write notification state. Never load a

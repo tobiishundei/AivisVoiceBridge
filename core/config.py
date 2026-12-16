@@ -6,13 +6,19 @@ settings/config.json を読み込み、アプリ全体で使う Config オブジ
 """
 
 import json
-from dataclasses import dataclass
+import os
+import re
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from twitchAPI.type import AuthScope
 
 from models.voice_profile import VoiceProfile
-from core.secure_storage import protect_private_file
+from core.secure_storage import (
+    _validate_private_file_fd,
+    _validate_storage_parent_fd,
+    protect_private_file,
+)
 
 
 CONFIG_PATH = Path("settings") / "config.json"
@@ -73,7 +79,7 @@ class Config:
     """
 
     client_id: str
-    client_secret: str
+    client_secret: str = field(repr=False)
     channel: str
     redirect_uri: str
     token_file: str
@@ -87,6 +93,7 @@ class Config:
     speech: SpeechConfig
     audio: AudioConfig
     voice_profiles: dict[str, VoiceProfile]
+    public_client_id: str | None = field(default=None, repr=False)
 
 
 _SCOPE_MAP = {
@@ -125,13 +132,47 @@ def load_config() -> Config:
         )
     )
 
+    return _make_config(data)
+
+
+def load_public_config() -> Config:
+    """旧認証の設定、トークン、バックアップには書き込まない。"""
+    client_id = os.environ.get("AVB_TWITCH_PUBLIC_CLIENT_ID", "")
+    if not re.fullmatch(r"[a-zA-Z0-9]{10,128}", client_id):
+        raise TwitchConfigurationError(
+            "環境変数 AVB_TWITCH_PUBLIC_CLIENT_ID にPublicアプリのClient IDを設定してください。"
+        )
+    # Keep dictionary, log, configuration and credential roots consistent.
+    if Path.cwd() != Path(__file__).resolve().parents[1]:
+        raise TwitchConfigurationError("プロジェクトのルートから起動してください。")
+    flags = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW
+    try:
+        directory = os.open(CONFIG_PATH.parent, flags | os.O_DIRECTORY)
+        try:
+            _validate_storage_parent_fd(directory)
+            fd = os.open(CONFIG_PATH.name, flags | os.O_NONBLOCK, dir_fd=directory)
+            with os.fdopen(fd, "rb") as f:
+                _validate_private_file_fd(fd)
+                data = json.loads(f.read().decode("utf-8"))
+        finally:
+            os.close(directory)
+        return _make_config(data, public_client_id=client_id)
+    except Exception:
+        raise TwitchConfigurationError(
+            "settings/config.json の内容・所有者・権限（0600）を確認してください。"
+        ) from None
+
+
+def _make_config(data: dict, *, public_client_id: str | None = None) -> Config:
+    public = public_client_id is not None
     return Config(
-        client_id=data.get("client_id", ""),
-        client_secret=data.get("client_secret", ""),
-        channel=data["channel"],
-        redirect_uri=data["redirect_uri"],
-        token_file=data["token_file"],
-        scopes=_load_scopes(data),
+        public_client_id=public_client_id,
+        client_id="" if public else data.get("client_id", ""),
+        client_secret="" if public else data.get("client_secret", ""),
+        channel="" if public else data["channel"],
+        redirect_uri="" if public else data["redirect_uri"],
+        token_file="" if public else data["token_file"],
+        scopes=[] if public else _load_scopes(data),
         game_dictionary=data["game_dictionary"],
         tts=_load_tts_config(data),
         aivis=_load_aivis_config(data),
