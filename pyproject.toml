@@ -1,7 +1,7 @@
 
 [project]
 name = "aivisvoicebridge"
-version = "1.7.0"
+version = "1.8.0"
 description = "Twitch comment reader using AivisSpeech and VOICEVOX"
 readme = "README.md"
 requires-python = ">=3.14,<3.15"

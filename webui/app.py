@@ -18,6 +18,7 @@ from werkzeug.serving import WSGIRequestHandler, make_server
 from core.config import public_client_id, TwitchConfigurationError
 from music.music_monitor import discover_players, get_music_metadata, format_music_message, selected_music_player, valid_player_name, music_posting_enabled
 from webui.public_control import PublicControl, ControlError
+from services.comment_overlay import OverlaySettings, load_overlay_settings, RANGES, CHOICES
 from webui.instance import HOST, PORT, URL, WEB_LOCK, InstanceLease, InstanceBusy, identity
 
 from core.secure_storage import (
@@ -31,7 +32,7 @@ class QuietPollingRequestHandler(WSGIRequestHandler):
     """Keep errors, actions and app logs; omit only successful status and meter polling."""
     def log_request(self, code="-", size="-"):
         if (getattr(self, "command", None) == "GET" and
-                getattr(self, "path", None) in ("/api/public/status", "/api/audio/level", "/api/app/instance") and str(code) == "200"):
+                getattr(self, "path", None) in ("/api/public/status", "/api/audio/level", "/api/app/instance", "/api/obs/comments") and str(code) == "200"):
             return
         super().log_request(code, size)
 
@@ -45,6 +46,7 @@ _server = None
 _quit_lock = threading.Lock()
 _quit_requested = False
 CONTROL_CSRF = secrets.token_urlsafe(32)
+OVERLAY_CSRF = secrets.token_urlsafe(32)
 CONFIG_PATH = PROJECT_ROOT / "settings" / "config.json"
 CONFIG_BACKUP_PATH = PROJECT_ROOT / "settings" / "config.json.backup"
 VERSION_PATH = PROJECT_ROOT / "VERSION"
@@ -1426,6 +1428,8 @@ def render_index(
             save_result=save_result,
             music_player=selected_music_player(config),
             music_enabled=music_posting_enabled(config),
+            obs_settings=load_overlay_settings(config).to_dict(),
+            obs_defaults=OverlaySettings().to_dict(),
             voice_profiles=voice_profiles,
             voice_profile_names=VOICE_PROFILE_NAMES,
             tts_backend_names=TTS_BACKEND_NAMES,
@@ -1539,6 +1543,59 @@ def public_ui_context():
 
 def control_request_valid():
     return hmac.compare_digest(request.headers.get("X-AVB-CSRF", "").encode(), CONTROL_CSRF.encode())
+
+
+@app.get("/obs/comments")
+def obs_comments():
+    nonce = secrets.token_urlsafe(24)
+    response = Response(render_template("obs_comments.html", overlay_csrf=OVERLAY_CSRF, nonce=nonce),
+                        content_type="text/html; charset=utf-8")
+    response.headers["Content-Security-Policy"] = (
+        f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; "
+        "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    )
+    return response
+
+
+@app.get("/api/obs/comments")
+def obs_comment_data():
+    # The read-only overlay does not receive the privileged control token.
+    if not hmac.compare_digest(request.headers.get("X-AVB-Overlay", "").encode(), OVERLAY_CSRF.encode()):
+        return jsonify(message="Forbidden"), 403
+    return jsonify(control.overlay.snapshot())
+
+
+@app.post("/api/obs/clear")
+def obs_clear():
+    if not control_request_valid():
+        return jsonify(message="操作画面を開き直してください。"), 403
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or body.get("confirm") is not True:
+        return jsonify(message="表示消去の確認が必要です。"), 400
+    control.overlay.clear()
+    return jsonify(cleared=True)
+
+
+@app.post("/save-obs-settings")
+def save_obs_settings():
+    if not control_request_valid():
+        # Form submission has Origin/Referer checked; a distinct form token
+        # is accepted since plain HTML forms cannot send custom headers.
+        submitted = request.form.get("obs_csrf", "")
+        if not hmac.compare_digest(submitted.encode(), CONTROL_CSRF.encode()):
+            return "Forbidden", 403
+    try:
+        values = {name: int(request.form.get(name, "")) for name in RANGES}
+        values.update({name: request.form.get(name, "") for name in CHOICES})
+        settings = OverlaySettings.from_mapping(values, strict=True)
+        config = load_config()
+        previous = config.get("obs_overlay")
+        config["obs_overlay"] = {**(previous if isinstance(previous, dict) else {}), **settings.to_dict()}
+        save_config(config)
+        control.overlay.configure(settings)
+        return render_index(save_result={"success": True, "message": "OBS表示設定を保存・反映しました。"})
+    except (ValueError, FileNotFoundError, OSError):
+        return render_index(save_result={"success": False, "message": "OBS表示設定を保存できませんでした。設定値を確認してください。"})
 
 
 @app.get("/api/app/instance")

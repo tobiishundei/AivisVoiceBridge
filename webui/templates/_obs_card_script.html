@@ -1,0 +1,53 @@
+function renderObsCards(container, state, settings) {
+    const bounded = (value, low, high, fallback) => Number.isInteger(value) && value >= low && value <= high ? value : fallback;
+    const count = bounded(settings.max_comments,1,12,6);
+    const alpha = bounded(settings.opacity,0,100,90) / 100;
+    const font = bounded(settings.font_size,16,40,21);
+    const theme = settings.theme === "light" ? "light" : "dark";
+    const highlight = ["teal","blue","amber","pink"].includes(settings.highlight) ? settings.highlight : "teal";
+    container.dataset.theme = theme;
+    container.dataset.highlight = highlight;
+    container.style.setProperty("--obs-font",font+"px");
+    container.style.setProperty("--obs-alpha",String(alpha));
+    container.style.setProperty("--obs-active-alpha",String(alpha === 0 ? 0 : Math.min(1,alpha + .07)));
+    const rows = state.running && Array.isArray(state.comments) ? state.comments.slice(0,12) : [];
+    let visible = rows.slice(-count);
+    const active = rows.find(row => row.id === state.active_id);
+    if (active && !visible.some(row => row.id === active.id)) {
+        visible = [active,...(count > 1 ? visible.slice(-(count-1)) : [])];
+    }
+    const fragment = document.createDocumentFragment();
+    for (const row of visible) {
+        const playing = row.id === state.active_id;
+        const card = document.createElement("article");
+        card.className = "obs-card" + (playing ? " active" : "");
+        const head = document.createElement("div");
+        head.className = "obs-card-head";
+        const name = document.createElement("span");
+        name.className = "obs-name";
+        name.textContent = row.name;
+        if (theme === "dark" && /^#[a-fA-F0-9]{6}$/.test(row.color)) name.style.color = row.color;
+        head.append(name);
+        if (playing) {
+            const label = document.createElement("span");
+            label.className = "obs-playing";
+            label.textContent = "読み上げ中";
+            head.append(label);
+        }
+        const text = document.createElement("div");
+        text.className = "obs-message";
+        text.textContent = row.text;
+        card.append(head,text);
+        fragment.append(card);
+    }
+    container.replaceChildren(fragment);
+    // Count is an upper bound. Never push the currently playing comment
+    // outside a small OBS viewport; drop the oldest nonactive card first.
+    if (container.clientHeight > 0) {
+        while (container.children.length > 1 && container.scrollHeight > container.clientHeight + 1) {
+            const old = Array.from(container.children).find(child => !child.classList.contains("active"));
+            if (!old) break;
+            old.remove();
+        }
+    }
+}

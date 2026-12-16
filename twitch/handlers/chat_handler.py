@@ -21,6 +21,7 @@ class ChatHandler:
         queue,
         dictionary,
         policy,
+        *, overlay=None,
     ):
         self.logger = logger
         self.queue = queue
@@ -28,6 +29,7 @@ class ChatHandler:
         self.policy = policy
         self.filter = TextFilter()
         self.music_sender_id = None
+        self.overlay = overlay
 
     async def on_chat(self, data):
         """
@@ -40,6 +42,9 @@ class ChatHandler:
         message = self._create_message(
             data.event
         )
+
+        if self.overlay is not None:
+            self.overlay.observe(message)
 
         message.text = self.dictionary.process(
             message.text

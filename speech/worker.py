@@ -20,12 +20,14 @@ class SpeechWorker:
         voice_profiles,
         tts,
         audio,
+        *, overlay=None,
     ):
         self.queue = queue
         self.logger = logger
         self.voice_profiles = voice_profiles
         self.tts = tts
         self.audio = audio
+        self.overlay = overlay
 
         self._task = None
         self._running = False
@@ -120,7 +122,13 @@ class SpeechWorker:
             profile,
         )
 
-        await self.audio.output(wav)
+        if self.overlay is None or not self.audio.supports_playback_sync:
+            await self.audio.output(wav)
+        else:
+            try:
+                await self.audio.output(wav, on_started=lambda: self.overlay.playing(message))
+            finally:
+                self.overlay.finished(message)
 
     def _log_message(self, message):
         """

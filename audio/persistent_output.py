@@ -5,6 +5,7 @@ import math
 import multiprocessing
 import queue
 import uuid
+import time
 
 from audio.audio_output import AudioOutput
 from audio.persistent_player import run_persistent_player
@@ -91,7 +92,7 @@ class PersistentAudioOutput(AudioOutput):
         await self._finish_process(graceful=True)
         self._info("PersistentAudioOutput stopped")
 
-    async def output(self, wav: bytes):
+    async def output(self, wav: bytes, *, on_started=None):
         if not self._started:
             raise RuntimeError("PersistentAudioOutput is not started")
         async with self._output_lock:
@@ -99,6 +100,7 @@ class PersistentAudioOutput(AudioOutput):
                 raise RuntimeError("PersistentAudioOutput is not started")
             item_id = uuid.uuid4().hex
             self._command_queue.put({"type": "play", "id": item_id, "wav": wav})
+            notified = False
             while True:
                 if self._process is None or not self._process.is_alive():
                     raise RuntimeError("常駐音声プレイヤーが予期せず終了しました。")
@@ -107,8 +109,16 @@ class PersistentAudioOutput(AudioOutput):
                 except queue.Empty:
                     continue
                 ty = event.get("type")
-                if ty == "completed" and event.get("id") == item_id:
-                    return
+                if event.get("id") == item_id and ty in ("started", "completed"):
+                    if on_started is not None:
+                        when = event.get("when")
+                        if isinstance(when, (int, float)) and math.isfinite(when):
+                            await asyncio.sleep(max(0.0, min(5.0, when - time.monotonic())))
+                    if ty == "completed":
+                        return
+                    if on_started is not None and not notified:
+                        notified = True
+                        on_started()
                 if ty == "playback_error" and event.get("id") == item_id:
                     raise RuntimeError("音声再生に失敗しました: " + event.get("message", ""))
                 if ty == "error":

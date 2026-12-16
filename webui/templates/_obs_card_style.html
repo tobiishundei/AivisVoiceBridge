@@ -1,0 +1,31 @@
+/* Shared by the actual OBS source and the local sample preview. */
+.avb-obs {
+    --obs-font:21px;--obs-alpha:.90;--obs-active-alpha:.97;
+    --obs-bg:18,24,37;--obs-active-bg:13,49,50;--obs-ink:#f8fafc;
+    --obs-name:#a5b4fc;--obs-accent:#5eead4;--obs-active-label:#99f6e4;
+    --obs-line:rgba(203,213,225,.24);--obs-edge:rgba(148,163,184,.5);
+    display:flex;flex-direction:column;gap:8px;padding:8px;overflow:hidden;
+    font-family:system-ui,"Noto Sans CJK JP",sans-serif;
+}
+.avb-obs[data-theme="light"] {
+    --obs-bg:248,250,252;--obs-active-bg:224,242,241;--obs-ink:#172033;
+    --obs-name:#34527e;--obs-accent:#087f78;--obs-active-label:#095c57;
+    --obs-line:rgba(51,65,85,.24);--obs-edge:rgba(51,65,85,.5);
+}
+.avb-obs[data-highlight="blue"] {--obs-accent:#60a5fa;--obs-active-label:#bfdbfe;--obs-active-bg:23,49,82}
+.avb-obs[data-highlight="amber"] {--obs-accent:#fbbf24;--obs-active-label:#fde68a;--obs-active-bg:65,45,16}
+.avb-obs[data-highlight="pink"] {--obs-accent:#f472b6;--obs-active-label:#fbcfe8;--obs-active-bg:65,26,52}
+.avb-obs[data-theme="light"][data-highlight="blue"] {--obs-accent:#2563eb;--obs-active-label:#1d4ed8;--obs-active-bg:219,234,254}
+.avb-obs[data-theme="light"][data-highlight="amber"] {--obs-accent:#b45309;--obs-active-label:#92400e;--obs-active-bg:254,243,199}
+.avb-obs[data-theme="light"][data-highlight="pink"] {--obs-accent:#be185d;--obs-active-label:#9d174d;--obs-active-bg:252,231,243}
+.avb-obs .obs-card {
+    flex-shrink:0;min-width:0;background:rgba(var(--obs-bg),var(--obs-alpha));border:1px solid var(--obs-line);
+    border-left:4px solid var(--obs-edge);border-radius:12px;padding:9px 12px;color:var(--obs-ink);
+    box-shadow:0 3px 14px rgba(0,0,0,.25);overflow:hidden;max-height:100%;
+}
+.avb-obs .obs-card:first-child {margin-top:auto}
+.avb-obs .obs-card.active {background:rgba(var(--obs-active-bg),var(--obs-active-alpha));border-color:var(--obs-accent);border-left-color:var(--obs-accent)}
+.avb-obs .obs-card-head {font-weight:700;font-size:calc(var(--obs-font) * .76);line-height:1.25;display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.avb-obs .obs-name {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;color:var(--obs-name)}
+.avb-obs .obs-playing {margin-left:auto;white-space:nowrap;color:var(--obs-active-label);font-size:calc(var(--obs-font) * .62)}
+.avb-obs .obs-message {font-size:var(--obs-font);line-height:1.35;overflow-wrap:anywhere;white-space:pre-wrap;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}

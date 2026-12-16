@@ -24,8 +24,9 @@ class Application:
     AivisVoiceBridge の主要コンポーネントを束ねるクラス。
     """
 
-    def __init__(self, config, *, login=False):
+    def __init__(self, config, *, login=False, overlay=None):
         self.config = config
+        self.overlay = overlay
         self.logger = setup_logger()
 
         self.dictionary = self._create_dictionary()
@@ -42,6 +43,7 @@ class Application:
             self.voice_profiles,
             self.tts,
             self.audio,
+            overlay=overlay,
         )
 
         self.client = create_twitch_client(
@@ -51,6 +53,7 @@ class Application:
             self.dictionary,
             self.policy,
             login=login,
+            overlay=overlay,
         )
 
         self.public = config.public_client_id is not None
@@ -104,6 +107,8 @@ class Application:
         except asyncio.CancelledError:
             await asyncio.gather(startup, return_exceptions=True)
             raise
+        if self.overlay is not None:
+            self.overlay.begin(self.audio.supports_playback_sync)
         await self.client.start()
         if self.music is not None:
             await self.music.start()
@@ -123,6 +128,8 @@ class Application:
 
     async def stop(self):
         """部分起動時や停止失敗時も、他のコンポーネントを解放する。"""
+        if self.overlay is not None:
+            self.overlay.end()
         if self.public:
             # The owner no longer dispatches chat. Silence playback before any
             # delayed shutdown for an unsaved refresh response.

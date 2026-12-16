@@ -35,19 +35,19 @@ class TwitchAuthenticationError(RuntimeError):
     pass
 
 
-def create_twitch_client(config, logger, queue, dictionary, policy, *, login=False):
+def create_twitch_client(config, logger, queue, dictionary, policy, *, login=False, overlay=None):
     """Choose explicitly. A Public OAuth error must never enter legacy OAuth."""
     if config.public_client_id is not None:
         from twitch.public_chat import PublicChatClient
 
         return PublicChatClient(
             config.public_client_id, logger,
-            ChatHandler(logger, queue, dictionary, policy), login=login,
+            ChatHandler(logger, queue, dictionary, policy, overlay=overlay), login=login,
             music_enabled=config.music_enabled,
         )
     if login:
         raise TwitchAuthenticationError("--twitch-login には --twitch-public が必要です。")
-    return TwitchClient(config, logger, queue, dictionary, policy)
+    return TwitchClient(config, logger, queue, dictionary, policy, overlay=overlay)
 
 
 class TwitchClient:
@@ -62,6 +62,7 @@ class TwitchClient:
         queue,
         dictionary,
         policy,
+        *, overlay=None,
     ):
         self.config = config
         self.logger = logger
@@ -75,6 +76,7 @@ class TwitchClient:
             queue,
             dictionary,
             policy,
+            overlay=overlay,
         )
 
     async def start(self):

@@ -6,6 +6,7 @@ AudioEngine を通して音声を出力する。
 """
 
 from audio.audio_output import AudioOutput
+from audio.persistent_output import PersistentAudioOutput
 
 
 class AudioEngine:
@@ -30,9 +31,16 @@ class AudioEngine:
 
         await self.output_backend.stop()
 
-    async def output(self, wav: bytes):
+    @property
+    def supports_playback_sync(self):
+        return isinstance(self.output_backend, PersistentAudioOutput)
+
+    async def output(self, wav: bytes, *, on_started=None):
         """
         WAV形式の音声データを出力する。
         """
 
-        await self.output_backend.output(wav)
+        if on_started is not None and self.supports_playback_sync:
+            await self.output_backend.output(wav, on_started=on_started)
+        else:
+            await self.output_backend.output(wav)

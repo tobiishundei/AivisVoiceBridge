@@ -6,6 +6,8 @@ import os
 import queue
 import signal
 import wave
+import time
+import math
 
 import numpy as np
 
@@ -30,7 +32,7 @@ class PersistentPlayer:
         self.current_item = None
         self.current_position = 0
         self.playback_queue = queue.Queue()
-        self.completed_queue = queue.Queue()
+        self.playback_events = queue.Queue()
         self.level = 0.0
         self.running = True
 
@@ -100,10 +102,10 @@ class PersistentPlayer:
     def _send_completed_events(self):
         while True:
             try:
-                item_id = self.completed_queue.get_nowait()
+                event = self.playback_events.get_nowait()
             except queue.Empty:
                 break
-            self.event_queue.put({"type": "completed", "id": item_id})
+            self.event_queue.put(event)
 
     def _audio_callback(
         self,
@@ -140,7 +142,7 @@ class PersistentPlayer:
             )
 
             if remaining <= 0:
-                self._complete_current_item()
+                self._complete_current_item(time_info, written)
                 continue
 
             count = min(
@@ -151,6 +153,9 @@ class PersistentPlayer:
             start = self.current_position
             end = start + count
 
+            if start == 0:
+                self.playback_events.put({"type": "started", "id": self.current_item["id"],
+                                          "when": self._sample_deadline(time_info, written)})
             outdata[
                 written:written + count
             ] = samples[start:end]
@@ -161,7 +166,7 @@ class PersistentPlayer:
             if self.current_position >= len(
                 samples
             ):
-                self._complete_current_item()
+                self._complete_current_item(time_info, written)
 
         level = float(
             np.sqrt(
@@ -176,16 +181,27 @@ class PersistentPlayer:
             1.0,
         )
 
-    def _complete_current_item(self):
+    @staticmethod
+    def _sample_deadline(time_info, offset):
+        # PortAudio's DAC timestamp estimates when the block reaches the output.
+        # Convert the clock delta to the shared system monotonic clock.
+        try:
+            delay = float(time_info.outputBufferDacTime - time_info.currentTime)
+            if not math.isfinite(delay) or not 0 <= delay <= 5:
+                delay = 0.0
+        except (AttributeError, TypeError, ValueError):
+            delay = 0.0
+        return time.monotonic() + delay + offset / SAMPLE_RATE
+
+    def _complete_current_item(self, time_info, offset):
         """
         現在の再生項目を完了状態にする。
         """
         if self.current_item is None:
             return
 
-        self.completed_queue.put(
-            self.current_item["id"]
-        )
+        self.playback_events.put({"type": "completed", "id": self.current_item["id"],
+                                  "when": self._sample_deadline(time_info, offset)})
 
         self.current_item = None
         self.current_position = 0

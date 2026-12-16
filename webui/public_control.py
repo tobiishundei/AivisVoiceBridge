@@ -12,6 +12,7 @@ from core.runtime_lock import RuntimeBusy, RuntimeLease, runtime_busy
 from core.secure_storage import _validate_private_file_fd, SecureStorageUnsafeError
 from core.storage_permissions import inspect_tokens_parent, narrow_tokens_parent, DIR_FLAGS
 from twitch.public_token_storage import open_public_token_directory_at, PublicTokenStorage
+from services.comment_overlay import CommentOverlay
 
 ROOT = Path(__file__).resolve().parents[1]
 TTY_URL = "https://www.twitch.tv/activate"
@@ -69,6 +70,7 @@ def saved_status(root):
 class PublicControl:
     def __init__(self, root=ROOT):
         self.root = root
+        self.overlay = CommentOverlay()
         self._lock = threading.Lock()
         self._thread = None
         self._lease = None
@@ -95,6 +97,8 @@ class PublicControl:
                         music_state=self._music_state, music_permission=self._music_permission,
                         seconds=remaining if self._code else 0, fenced=self._fenced)
             owner = self._lease is not None
+        overlay = self.overlay.snapshot()
+        view.update(overlay_running=overlay["running"], overlay_synchronized=overlay["synchronized"])
         saved = saved_status(self.root)
         try:
             external = not owner and runtime_busy(self.root)
@@ -226,7 +230,9 @@ class PublicControl:
         from twitch.public_chat import PublicChatClient
         if action == "start":
             from core.application import Application
-            application = Application(load_public_config())
+            config = load_public_config()
+            self.overlay.configure(config.obs_overlay)
+            application = Application(config, overlay=self.overlay)
             client = application.client
             holder.append(application)
         else:
@@ -299,6 +305,7 @@ class PublicControl:
                 self._audio_backend = None
                 self._login = None
                 self._phase = "stopping"
+            self.overlay.end()
             if holder:
                 try:
                     await holder[0].stop()

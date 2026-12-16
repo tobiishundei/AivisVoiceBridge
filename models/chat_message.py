@@ -46,3 +46,7 @@ class ChatMessage:
     # Platform-specific extras
     #
     emotes: list[str] = field(default_factory=list)
+
+    # In-memory OBS original text and correlation ID (never credentials).
+    display_id: str | None = None
+    display_text: str = ""

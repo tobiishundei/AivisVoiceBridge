@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AivisVoiceBridge · OBSコメント</title>
+<style nonce="{{ nonce }}">
+:root {color-scheme:dark}
+* {box-sizing:border-box}
+html,body {margin:0;width:100%;height:100%;overflow:hidden;background:transparent}
+#comments {position:absolute;inset:0}
+{% include "_obs_card_style.html" %}
+</style>
+</head>
+<body>
+<div id="comments" class="avb-obs" role="log" aria-label="Twitchコメント"></div>
+<script nonce="{{ nonce }}">
+(() => {
+    const key = {{ overlay_csrf|tojson }};
+    const container = document.getElementById("comments");
+    {% include "_obs_card_script.html" %}
+    let previous = "", latest = {running:false};
+    function render(state, force = false) {
+        const value = JSON.stringify(state);
+        if (!force && value === previous) return;
+        previous = value;
+        latest = state;
+        renderObsCards(container, state, state.settings || {});
+    }
+    window.addEventListener("resize", () => render(latest, true));
+    async function poll() {
+        const aborter = new AbortController();
+        const timeout = setTimeout(() => aborter.abort(), 1200);
+        try {
+            const response = await fetch("/api/obs/comments", {
+                headers: {"X-AVB-Overlay":key}, cache:"no-store", signal:aborter.signal
+            });
+            if (response.status === 403) {
+                render({running:false});
+                location.reload();
+                return;
+            }
+            if (!response.ok) throw new Error("unavailable");
+            render(await response.json());
+        } catch (_) {
+            render({running:false});
+        } finally {
+            clearTimeout(timeout);
+            setTimeout(poll, 125);
+        }
+    }
+    poll();
+})();
+</script>
+</body>
+</html>

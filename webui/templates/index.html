@@ -28,6 +28,15 @@
             accent-color: var(--accent);
         }
         * { box-sizing: border-box; }
+        {% include "_obs_card_style.html" %}
+        .obs-preview-stage {
+            height:375px;display:flex;position:relative;overflow:hidden;border:1px solid var(--line);border-radius:12px;
+            background:linear-gradient(135deg,#7e8b9e,#334155);
+        }
+        .obs-preview-stage .avb-obs {position:absolute;inset:0;}
+        .obs-setting-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;}
+        .obs-setting-grid input[type="range"] {width:100%;margin:10px 0;}
+        @media(max-width:520px){.obs-setting-grid{grid-template-columns:1fr;}}
         [hidden] { display: none !important; }
         body { margin: 0; min-height: 100vh; }
         a { color: var(--accent-dark); }
@@ -222,6 +231,7 @@
         ("voice", "声・テスト読み上げ", "♪"),
         ("speech", "読み上げ設定", "☰"),
         ("music", "楽曲情報", "♫"),
+        ("obs", "OBSコメント表示", "▣"),
         ("dictionary", "辞書", "▤"),
         ("system", "システム", "⚙")
     ] %}
@@ -231,6 +241,7 @@
         "save_voice_profile": "voice",
         "save_speech_settings": "speech",
         "save_music_settings": "music",
+        "save_obs_settings": "obs",
         "save_dictionary_settings": "dictionary",
         "save_twitch_settings": "system"
     }.get(request.endpoint, "") %}
@@ -372,6 +383,10 @@
                             <span class="overview-title">楽曲情報</span>
                             <span class="overview-value">{{ music_player if music_player else "プレイヤー未選択" }}</span>
                         </a>
+                        <a class="overview-item" href="#panel-obs">
+                            <span class="overview-title">OBSコメント表示</span>
+                            <span class="overview-value">コメント表示と読み上げ同期</span>
+                        </a>
                         <a class="overview-item" href="#panel-dictionary">
                             <span class="overview-title">辞書</span>
                             <span class="overview-value">{{ dictionary_status.effective_entry_count }} 語{% if dictionary_status.has_errors %} · <span class="overview-alert">要確認</span>{% endif %}</span>
@@ -420,6 +435,9 @@
                 $("authorize-music").disabled = posting || !idle || !configured || s.storage_error;
                 $("music-permission").textContent = s.music_permission === true ? "利用可能" :
                     s.music_permission === false ? "権限なし・確認中" : "認証・起動後に確認";
+                const obsStatus = document.getElementById("obs-runtime-status");
+                if (obsStatus) obsStatus.textContent = !s.overlay_running ? "読み上げ開始後に動作します" :
+                    s.overlay_synchronized ? "コメント表示・再生同期が有効" : "コメント表示中（常駐音声以外は同期なし）";
                 const musicStatus = document.getElementById("music-runtime-status");
                 if (musicStatus) {
                     const labels = {disabled:"自動投稿は無効", waiting:"選択したプレイヤーの再生待ち",
@@ -1103,6 +1121,134 @@
                 <p class="notice">楽曲情報は文字投稿専用です。起動時の再生曲・一時停止・同じ曲の再開では投稿せず、曲切り替え時（投稿間隔は最短10秒）に投稿します。自身の「🎵 Now Playing: 」から始まるコメントは読み上げ対象外です。</p>
             </section>
         </div>
+        <div id="panel-obs" class="panel" data-panel="obs" aria-label="OBSコメント表示">
+            <section class="card">
+                <h2>OBSブラウザソース</h2>
+                <p id="obs-runtime-status" class="status" role="status">読み上げ開始後に動作します</p>
+                <div class="form-group">
+                    <label class="form-label" for="obs-source-url">ブラウザソースURL</label>
+                    <input id="obs-source-url" class="form-input" type="text" readonly value="http://127.0.0.1:17564/obs/comments">
+                </div>
+                <div class="button-row">
+                    <button type="button" class="button button-secondary" id="obs-copy-url">URLをコピー</button>
+                    <a class="button" href="/obs/comments" target="_blank" rel="noopener noreferrer">表示画面を開く</a>
+                    <button type="button" class="button button-secondary" id="obs-clear">コメント表示を消去</button>
+                </div>
+                <p class="form-help" id="obs-copy-status" role="status"></p>
+                <p class="form-help" id="obs-clear-status" role="status"></p>
+                <p class="form-help">推奨サイズ：幅480 × 高さ720。背景は透明です。音声は既存の音声キャプチャで取得します。</p>
+            </section>
+            <div class="panel-grid">
+                <section class="card">
+                    <h2>表示設定</h2>
+                    <form method="post" action="{{ url_for('save_obs_settings') }}" id="obs-settings-form">
+                        <input type="hidden" name="obs_csrf" value="{{ control_csrf }}">
+                        <div class="obs-setting-grid">
+                            <div class="form-group">
+                                <label class="form-label" for="obs-max">最大表示件数</label>
+                                <input id="obs-max" class="form-input" name="max_comments" type="number" min="1" max="12" required value="{{ obs_settings.max_comments }}">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="obs-duration">表示時間（秒）</label>
+                                <input id="obs-duration" class="form-input" name="duration" type="number" min="0" max="600" required value="{{ obs_settings.duration }}">
+                                <p class="form-help">0：時間制限なし</p>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="obs-font">文字サイズ <output id="obs-font-value">{{ obs_settings.font_size }}px</output></label>
+                                <input id="obs-font" name="font_size" type="range" min="16" max="40" value="{{ obs_settings.font_size }}">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="obs-opacity">カードの不透明度 <output id="obs-opacity-value">{{ obs_settings.opacity }}%</output></label>
+                                <input id="obs-opacity" name="opacity" type="range" min="0" max="100" value="{{ obs_settings.opacity }}">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="obs-theme">テーマ</label>
+                                <select id="obs-theme" class="form-select" name="theme">
+                                    {% for value,label in [('dark','ダーク'),('light','ライト')] %}
+                                    <option value="{{ value }}" {% if obs_settings.theme == value %}selected{% endif %}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="obs-highlight">読み上げ中の強調色</label>
+                                <select id="obs-highlight" class="form-select" name="highlight">
+                                    {% for value,label in [('teal','ミント'),('blue','ブルー'),('amber','アンバー'),('pink','ピンク')] %}
+                                    <option value="{{ value }}" {% if obs_settings.highlight == value %}selected{% endif %}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+                        <div class="button-row">
+                            <button type="submit" class="button button-save">設定を保存・反映</button>
+                            <button type="button" class="button button-secondary" id="obs-defaults">初期値を入力</button>
+                        </div>
+                    </form>
+                    <p class="form-help">保存するとOBSにも反映されます。画面内に収まる件数を表示し、再生中のコメントを優先します。</p>
+                </section>
+                <section class="card">
+                    <h2>プレビュー</h2>
+                    <div class="obs-preview-stage"><div id="obs-sample" class="avb-obs" aria-label="サンプルコメント"></div></div>
+                    <p class="form-help">サンプル表示（最大3件）。実際の配信には送信されません。</p>
+                </section>
+            </div>
+        </div>
+        <script>
+        (() => {
+            {% include "_obs_card_script.html" %}
+            const input = document.getElementById("obs-source-url");
+            const status = document.getElementById("obs-copy-status");
+            const form = document.getElementById("obs-settings-form");
+            const defaults = {{ obs_defaults|tojson }};
+            const sample = {running:true,active_id:"b",comments:[
+                {id:"a",name:"視聴者A",color:"#a5b4fc",text:"こんばんは！"},
+                {id:"b",name:"視聴者B",color:"#5eead4",text:"今日もゆっくり聴いています。"},
+                {id:"c",name:"視聴者C",color:"#fbbf24",text:"いい曲ですね！"}
+            ]};
+            function preview() {
+                const fields = form.elements;
+                const settings = {max_comments:Number(fields.max_comments.value),duration:Number(fields.duration.value),
+                    font_size:Number(fields.font_size.value),opacity:Number(fields.opacity.value),
+                    theme:fields.theme.value,highlight:fields.highlight.value};
+                document.getElementById("obs-font-value").textContent = settings.font_size+"px";
+                document.getElementById("obs-opacity-value").textContent = settings.opacity+"%";
+                renderObsCards(document.getElementById("obs-sample"),sample,settings);
+            }
+            form.addEventListener("input",preview);
+            form.addEventListener("change",preview);
+            document.addEventListener("avb-panel",event=>{if(event.detail==="obs")preview();});
+            window.addEventListener("resize",preview);
+            document.getElementById("obs-defaults").onclick = () => {
+                for (const [key,value] of Object.entries(defaults)) form.elements[key].value=String(value);
+                preview();
+            };
+            document.getElementById("obs-copy-url").onclick = async () => {
+                try {
+                    await navigator.clipboard.writeText(input.value);
+                    status.textContent = "URLをコピーしました。";
+                } catch (_) {
+                    input.select();
+                    status.textContent = "URLを選択しました。Ctrl+Cでコピーしてください。";
+                }
+            };
+            const clear = document.getElementById("obs-clear");
+            const clearStatus = document.getElementById("obs-clear-status");
+            clear.onclick = async () => {
+                if (!window.confirm("表示中のコメントを消去しますか？ Twitchのコメントや読み上げ待ちは変更しません。")) return;
+                clear.disabled = true;
+                try {
+                    const response = await fetch("/api/obs/clear",{
+                        method:"POST",headers:{"Content-Type":"application/json","X-AVB-CSRF":{{ control_csrf|tojson }}},
+                        body:JSON.stringify({confirm:true})
+                    });
+                    if (!response.ok) throw new Error();
+                    clearStatus.textContent = "OBSコメント表示を消去しました。";
+                } catch (_) {
+                    clearStatus.textContent = "消去できませんでした。画面を開き直してください。";
+                } finally {clear.disabled = false;}
+            };
+            preview();
+        })();
+        </script>
         <div id="panel-dictionary" class="panel" data-panel="dictionary" aria-label="辞書">
         <section class="card">
             <h2>辞書設定</h2>

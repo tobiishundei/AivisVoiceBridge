@@ -4,6 +4,14 @@
     "player": "",
     "enabled": false
   },
+  "obs_overlay": {
+    "max_comments": 6,
+    "duration": 120,
+    "font_size": 21,
+    "opacity": 90,
+    "theme": "dark",
+    "highlight": "teal"
+  },
   "tts": {
     "backend": "aivis"
   },
