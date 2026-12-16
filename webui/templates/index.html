@@ -9,6 +9,8 @@
     <title>AivisVoiceBridge 設定</title>
 
     <style>
+        [hidden] { display: none !important; }
+
         * {
             box-sizing: border-box;
         }
@@ -519,6 +521,145 @@
                 ローカルWeb画面です。
             </p>
         </header>
+
+        <section class="card" id="public-twitch">
+            <h2>Twitch認証・読み上げ</h2>
+            <div class="status" id="public-banner" role="status" aria-live="polite"><div class="status-content">
+                <p class="status-text" id="public-phase">状態を確認しています…</p>
+                <p class="status-detail" id="public-message"></p>
+            </div></div>
+            <dl class="settings-list">
+                <div class="settings-row"><dt>認証アカウント</dt><dd id="public-login">—</dd></div>
+                <div class="settings-row"><dt>読み上げ対象</dt><dd id="public-channel">—</dd></div>
+                <div class="settings-row"><dt>認証情報</dt><dd id="public-saved">確認中</dd></div>
+                <div class="settings-row"><dt>Twitch接続</dt><dd id="public-connection">確認中</dd></div>
+            </dl>
+            {% if not public_configured %}
+            <p class="notice">開発用の共通PublicアプリIDが未設定です。開発版では起動環境で指定します。</p>
+            {% endif %}
+            <div id="public-prompt" hidden class="status status-success" style="margin:16px 0">
+                <div class="status-content">
+                    <p>読み上げたいチャンネルのアカウントでTwitchにログインし、次のコードを入力して認証を許可してください。</p>
+                    <p><strong id="public-code" style="font-size:1.6rem;letter-spacing:0.12em"></strong>
+                    <span id="public-seconds"></span></p>
+                    <button type="button" class="button" id="public-copy">コードをコピー</button>
+                    <a class="button" href="https://www.twitch.tv/activate" target="_blank" rel="noopener noreferrer">Twitch認証ページを開く</a>
+                    <p class="notice">コードは一時的にのみ表示します。配信画面やチャットに映さないでください。</p>
+                </div>
+            </div>
+            <div class="button-row" style="flex-wrap:wrap;margin-top:16px">
+                <button type="button" class="button" id="public-authorize" disabled>認証する</button>
+                <button type="button" class="button" id="public-start" disabled>読み上げ開始</button>
+                <button type="button" class="button" id="public-stop" disabled>停止</button>
+                <button type="button" class="button" id="public-repair" hidden disabled>保存先の権限を修正</button>
+                <button type="button" class="button" id="public-retry" hidden disabled>保存のみ再試行</button>
+                <button type="button" class="button" id="public-disconnect" disabled>このPCの認証を解除</button>
+            </div>
+            <p class="notice">自分のチャンネルを読み上げます。Web UIを終了すると、この画面から開始した処理も停止します。ローカル認証解除はTwitch側のアプリ連携を解除しません。</p>
+            <noscript><p>認証操作にはJavaScriptを有効にしてください。</p></noscript>
+        </section>
+        <script>
+        (() => {
+            const csrf = {{ control_csrf|tojson }};
+            const configured = {{ public_configured|tojson }};
+            const configLoaded = {{ config_loaded|tojson }};
+            const $ = id => document.getElementById("public-" + id);
+            let last = null, posting = false, fetching = false, revision = 0;
+            let errorText = "";
+            const titles = {
+                idle: "停止中", authorizing: "Twitch認証中", starting: "読み上げ起動中",
+                running: "読み上げ稼働中", stopping: "停止処理中", disconnecting: "認証解除中",
+                save_pending: "認証情報の保存待ち", blocked: "停止処理の確認が必要"
+            };
+            function buttons(enabled) {
+                for (const n of ["authorize","start","stop","retry","repair","disconnect"]) $(n).disabled = !enabled;
+            }
+            function show(s) {
+                last = s;
+                const idle = s.phase === "idle" && !s.external && !s.fenced;
+                const login = s.login_live || s.login;
+                $("phase").textContent = s.external ? "別の本体または認証操作が起動中" : (titles[s.phase] || "状態確認中");
+                $("message").textContent = errorText || (s.storage_error ? (s.storage_message || "認証保存先の権限・状態を確認してください。") : s.message ||
+                    s.needs_review ? "認証状態を確認してください。必要に応じて再認証してください。" : "");
+                $("banner").className = "status " + (s.receiving ? "status-success" :
+                    (s.storage_error || s.fenced || s.phase === "save_pending" ? "status-error" : ""));
+                $("login").textContent = login || "未確認";
+                $("channel").textContent = login ? "twitch.tv/" + login + (s.receiving ? "（受信中）" : "（保存記録）") : "認証後に確認";
+                $("saved").textContent = s.storage_error ? "要確認" : s.saved ? "保存済み" : "未保存";
+                $("connection").textContent = s.receiving ? "コメント受信中" : s.external ? "別の処理のため未確認" : s.phase === "running" ? "確認中・再接続中" : "未接続";
+                $("prompt").hidden = !s.code;
+                $("code").textContent = s.code || "";
+                $("seconds").textContent = s.code ? "（残り約 " + s.seconds + " 秒）" : "";
+                $("authorize").textContent = s.saved ? "再認証する" : "Twitchで認証";
+                $("authorize").disabled = posting || !idle || !configured || s.storage_error;
+                $("start").disabled = posting || !idle || !configured || !configLoaded || !s.saved || s.storage_error;
+                $("disconnect").disabled = posting || !idle || !s.saved || s.storage_error;
+                $("stop").textContent = s.phase === "authorizing" ? "認証をキャンセル" : "停止";
+                $("stop").disabled = posting || !["authorizing","starting","running"].includes(s.phase);
+                $("repair").hidden = !s.repair_mode;
+                $("repair").disabled = posting || !idle || !s.repair_mode;
+                $("retry").hidden = s.phase !== "save_pending";
+                $("retry").disabled = posting || s.phase !== "save_pending";
+            }
+            async function poll() {
+                if (fetching || posting) return;
+                fetching = true;
+                const observed = revision;
+                try {
+                    const response = await fetch("/api/public/status", {
+                        headers: {"X-AVB-CSRF": csrf}, cache: "no-store"
+                    });
+                    if (!response.ok) throw new Error();
+                    const s = await response.json();
+                    if (observed === revision) show(s);
+                } catch (_) {
+                    if (observed === revision) {
+                        buttons(false); $("phase").textContent = "Web UIとの通信を確認してください。";
+                        $("prompt").hidden = true; $("code").textContent = "";
+                    }
+                } finally { fetching = false; }
+            }
+            async function send(action, confirm = false, expected_mode = null) {
+                if (posting) return;
+                posting = true; revision++; errorText = ""; buttons(false);
+                try {
+                    const response = await fetch("/api/public/action", {
+                        method:"POST", headers: {"Content-Type":"application/json","X-AVB-CSRF":csrf},
+                        body: JSON.stringify({action,confirm,expected_mode})
+                    });
+                    const data = await response.json();
+                    if (!response.ok) errorText = data.message || "操作できませんでした。";
+                } catch (_) { errorText = "操作結果を確認できませんでした。状態を確認してください。"; }
+                finally {
+                    posting = false; poll();
+                }
+            }
+            $("authorize").onclick = () => {
+                if (!last || (last.saved && !window.confirm("同じアカウントで再認証しますか？"))) return;
+                send("authorize");
+            };
+            $("start").onclick = () => send("start");
+            $("stop").onclick = () => send("stop");
+            $("retry").onclick = () => send("retry_save");
+            $("repair").onclick = () => {
+                if (!last || !last.repair_mode) return;
+                const mode = last.repair_mode;
+                const octal = n => n.toString(8).padStart(4, "0");
+                if (window.confirm("tokens/ の権限を " + octal(mode) + " から " + octal(mode & ~0o020) +
+                    " に変更します。グループ書き込み権限のみを外し、既存の認証ファイルや設定は変更しません。よろしいですか？")) {
+                    send("repair_permissions", true, mode);
+                }
+            };
+            $("disconnect").onclick = () => {
+                if (window.confirm("このPCのPublic認証情報を削除しますか？ Twitch側の連携は解除されません。")) send("disconnect", true);
+            };
+            $("copy").onclick = async () => {
+                try { await navigator.clipboard.writeText($("code").textContent); }
+                catch (_) { $("message").textContent = "コードを選択してコピーしてください。"; }
+            };
+            poll(); setInterval(poll, 1000);
+        })();
+        </script>
 
         <section class="card">
             <h2>設定ファイル</h2>
@@ -1212,9 +1353,10 @@
         </section>
         {% endif %}
 
-        {% if config_loaded %}
-        <section class="card">
-            <h2>Twitchチャンネル設定</h2>
+        {% if config_loaded and legacy_configured %}
+        <details class="card">
+            <summary>旧認証方式の設定（互換用）</summary>
+            <p class="notice">通常のTwitch認証・読み上げでは使用しません。旧方式の起動には --twitch-legacy が必要です。</p>
 
             <form method="post" action="{{ url_for('save_twitch_settings') }}">
                 <div class="form-grid">
@@ -1269,127 +1411,10 @@
                 Redirect URIを変更した場合は、
                 Twitch Developer Console側も同じ値へ変更してください。
             </p>
-        </section>
+        </details>
         {% endif %}
 
-        {% if config_loaded %}
-        <section class="card">
-            <h2>Twitch認証状態</h2>
 
-            {% if twitch_auth_status.authenticated %}
-            <div class="status status-success">
-                <span class="status-indicator"></span>
-
-                <div class="status-content">
-                    <p class="status-text">
-                        {{ twitch_auth_status.message }}
-                    </p>
-                </div>
-            </div>
-            {% elif twitch_auth_status.token_exists %}
-            <div class="status status-error">
-                <span class="status-indicator"></span>
-
-                <div class="status-content">
-                    <p class="status-text">
-                        {{ twitch_auth_status.message }}
-                    </p>
-                </div>
-            </div>
-            {% else %}
-            <div class="status status-error">
-                <span class="status-indicator"></span>
-
-                <div class="status-content">
-                    <p class="status-text">
-                        {{ twitch_auth_status.message }}
-                    </p>
-                </div>
-            </div>
-            {% endif %}
-
-            <dl class="settings-list" style="margin-top: 20px;">
-                <div class="settings-row">
-                    <dt>トークンファイル</dt>
-
-                    <dd>
-                        {% if twitch_auth_status.token_exists %}
-                        存在します
-                        {% else %}
-                        存在しません
-                        {% endif %}
-                    </dd>
-                </div>
-
-                <div class="settings-row">
-                    <dt>トークン保存先</dt>
-
-                    <dd>
-                        <span class="code-value">
-                            {{ twitch_auth_status.token_path }}
-                        </span>
-                    </dd>
-                </div>
-
-                {% if twitch_auth_status.display_name %}
-                <div class="settings-row">
-                    <dt>ログインユーザー</dt>
-
-                    <dd>
-                        {{ twitch_auth_status.display_name }}
-
-                        {% if twitch_auth_status.login %}
-                        <span class="code-value">
-                            {{ twitch_auth_status.login }}
-                        </span>
-                        {% endif %}
-                    </dd>
-                </div>
-                {% endif %}
-
-                {% if twitch_auth_status.user_id %}
-                <div class="settings-row">
-                    <dt>ユーザーID</dt>
-
-                    <dd>
-                        <span class="code-value">
-                            {{ twitch_auth_status.user_id }}
-                        </span>
-                    </dd>
-                </div>
-                {% endif %}
-
-                {% if twitch_auth_status.checked_at %}
-                <div class="settings-row">
-                    <dt>最終認証確認</dt>
-
-                    <dd>
-                        <span class="code-value">
-                            {{ twitch_auth_status.checked_at }}
-                        </span>
-                    </dd>
-                </div>
-                {% endif %}
-            </dl>
-
-            <form class="button-row" method="post" action="{{ url_for('prepare_twitch_reauth') }}" onsubmit="
-        return confirm(
-          '現在のトークンを退避して、'
-          + '次回起動時に再認証します。よろしいですか？'
-        );
-      ">
-                <button class="button" type="submit">
-                    再認証の準備をする
-                </button>
-            </form>
-
-            <p class="notice">
-                再認証するときはAivisVoiceBridge本体を停止してから
-                このボタンを押し、その後本体を再起動してください。
-                トークン本体やClient Secretはこの画面に表示しません。
-            </p>
-        </section>
-        {% endif %}
 
 
 

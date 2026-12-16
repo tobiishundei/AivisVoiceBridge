@@ -754,6 +754,13 @@ class TokenManager:
                 return self._lose_ownership(lost)
 
     async def start(self) -> AuthStatus:
+        return await self._start(validate_saved=True)
+
+    async def start_for_local_disconnect(self) -> AuthStatus:
+        """Load and own the saved pair for explicit local deletion, without OAuth."""
+        return await self._start(validate_saved=False)
+
+    async def _start(self, *, validate_saved: bool) -> AuthStatus:
         self._bind_loop()
         async with self._operation_lock:
             if self._stopped or self._ownership_fenced or self._rotation_fenced:
@@ -791,6 +798,10 @@ class TokenManager:
                     error_code=code)
                 if not isinstance(exc, Exception):
                     raise
+                return self.get_status()
+            if not validate_saved:
+                if self._load():
+                    self._notify(AuthState.UNVERIFIED)
                 return self.get_status()
             result = await self._run_validation(startup=True)
             self._schedule_after(result)

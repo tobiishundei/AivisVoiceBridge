@@ -19,7 +19,7 @@ from twitch.token_manager import TokenManager
 from twitch.twitch_client import TwitchAuthenticationError
 
 
-_LOGIN_HINT = "端末で --twitch-public --twitch-login を指定して認証してください。"
+_LOGIN_HINT = "Web UIのTwitch認証欄、または端末で --twitch-login を指定して認証してください。"
 _ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -40,7 +40,7 @@ def _explain(status):
     if code is AuthErrorCode.LOCK_BUSY:
         return "別のプロセスがTwitch認証を使用中です。"
     if code is AuthErrorCode.CLIENT_MISMATCH:
-        return "保存済みの認証に対応するPublic Client IDを確認してください。"
+        return "保存済みの認証と現在のPublicアプリが異なります。正しいアプリ設定を確認してください。アプリを切り替える場合はWeb UIからこのPCの認証を解除して、新たに認証してください。"
     if code is AuthErrorCode.USER_MISMATCH:
         return "以前と同じTwitchアカウントを使用してください。" + _LOGIN_HINT
     if status.persistence_pending or status.state is AuthState.BLOCKED:
@@ -72,6 +72,7 @@ class PublicChatClient:
         self._seen = OrderedDict()
         self._next_reconnect = 0.0
         self._stopping = False
+        self.save_retry_prompt = None
 
     def _check_identity(self):
         identity = self._manager.chat_identity()
@@ -95,38 +96,65 @@ class PublicChatClient:
             await self._manager.refresh()
         return self._check_identity()
 
-    async def prepare(self):
+    async def _start_manager(self, *, local_only=False):
         if self._stopping or self._root_fd is not None:
             raise TwitchAuthenticationError("認証クライアントは再利用できません。")
-        try:
-            flags = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW
-            self._root_fd = os.open(_ROOT, flags)
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW
+        self._root_fd = os.open(_ROOT, flags)
+        oauth = None
+        if not local_only:
             self._session = aiohttp.ClientSession(trust_env=False)
             async with asyncio.timeout(45):
                 self._api = await PublicTwitch(self._client_id)
+            oauth = TwitchOAuthClient(self._client_id, self._session)
 
-            async def apply_access_token(token):
-                async with asyncio.timeout(45):
-                    await self._api.apply_access_token(token)
+        async def apply_access_token(token):
+            if local_only:
+                raise TwitchAuthenticationError("ローカル解除中は通信できません。")
+            async with asyncio.timeout(45):
+                await self._api.apply_access_token(token)
 
-            self._manager = TokenManager(
-                self._root_fd,
-                oauth=TwitchOAuthClient(self._client_id, self._session),
-                apply_access_token=apply_access_token,
-            )
-            status = await self._manager.start()
+        self._manager = TokenManager(
+            self._root_fd, oauth=oauth, apply_access_token=apply_access_token,
+        )
+        if local_only:
+            return await self._manager.start_for_local_disconnect()
+        return await self._manager.start()
+
+    async def disconnect_saved_local(self):
+        status = await self._start_manager(local_only=True)
+        if status.ownership_state is not OwnershipState.OWNED or status.state is AuthState.BLOCKED:
+            raise TwitchAuthenticationError(_explain(status))
+        status = await self._manager.disconnect_local(confirm=True)
+        if (status.state is not AuthState.UNAUTHENTICATED or status.persistence_pending
+                or status.error_code not in (None, AuthErrorCode.STATUS_WRITE_FAILED)):
+            raise TwitchAuthenticationError(_explain(status))
+
+    def connection_snapshot(self):
+        """Only called by the owner loop. Do not disclose credentials."""
+        if self._manager is None:
+            return False
+        return (self._socket is not None and not self._socket.problem
+                and self._manager.chat_identity() is not None and not self._stopping)
+
+    async def prepare(self, *, on_prompt=None):
+        try:
+            status = await self._start_manager()
             if self._login:
                 if (status.ownership_state is not OwnershipState.OWNED
                         or status.state is AuthState.BLOCKED or status.persistence_pending
                         or status.error_code is AuthErrorCode.CLIENT_MISMATCH):
                     raise TwitchAuthenticationError(_explain(status))
-                try:
-                    with open("/dev/tty", "w", encoding="utf-8") as terminal:
-                        if not terminal.isatty():
-                            raise OSError
-                        await self._manager.authorize(lambda p: _prompt(terminal, p))
-                except OSError:
-                    raise TwitchAuthenticationError("初回認証には対話端末が必要です。") from None
+                if on_prompt is not None:
+                    await self._manager.authorize(on_prompt)
+                else:
+                    try:
+                        with open("/dev/tty", "w", encoding="utf-8") as terminal:
+                            if not terminal.isatty():
+                                raise OSError
+                            await self._manager.authorize(lambda p: _prompt(terminal, p))
+                    except OSError:
+                        raise TwitchAuthenticationError("初回認証には対話端末が必要です。") from None
                 identity = self._check_identity()
             else:
                 identity = await self._recover_access(status)
@@ -267,6 +295,12 @@ class PublicChatClient:
             "認証情報を保持して停止を保留しています。保存先と権限を確認してください。"
             "修正後、端末で RETRY-SAVE と入力すると保存のみ再試行します。"
         )
+        if self.save_retry_prompt is not None:
+            await self.save_retry_prompt()
+            return
+        await self.confirm_save_terminal()
+
+    async def confirm_save_terminal(self):
         loop = asyncio.get_running_loop()
         try:
             with open("/dev/tty", "r", encoding="utf-8", errors="replace") as tty:

@@ -1,15 +1,4 @@
 {
-  "client_id": "YOUR_TWITCH_CLIENT_ID",
-  "client_secret": "YOUR_TWITCH_CLIENT_SECRET",
-  "channel": "YOUR_TWITCH_CHANNEL_NAME",
-  "redirect_uri": "http://localhost:17563",
-  "token_file": "tokens/user_token.json",
-  "scopes": [
-    "CHAT_READ",
-    "CHAT_EDIT",
-    "USER_READ_CHAT",
-    "USER_BOT"
-  ],
   "game_dictionary": "minecraft",
   "tts": {
     "backend": "aivis"

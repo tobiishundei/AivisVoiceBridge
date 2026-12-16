@@ -712,7 +712,7 @@ class TokenManagerValidationTests(unittest.IsolatedAsyncioTestCase):
     async def test_returned_identity_and_scope_mismatch_block_application(self):
         for result, reason in ((self.result(client_id="other-client"), RejectionReason.CLIENT_MISMATCH),
             (self.result(user_id="other-user"), RejectionReason.USER_MISMATCH),
-            (self.result(scopes=(TWITCH_SCOPES[0],)), RejectionReason.SCOPE_MISSING)):
+            (self.result(scopes=("user:write:chat",)), RejectionReason.SCOPE_MISSING)):
             with self.subTest(reason=reason):
                 self.seed(self.pending(self.token.expected_user_id))
                 self.oauth.validate_token.return_value = result

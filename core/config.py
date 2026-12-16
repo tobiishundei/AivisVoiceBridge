@@ -21,6 +21,18 @@ from core.secure_storage import (
 )
 
 
+# Release builds will set the shared Public application ID here.
+PUBLIC_CLIENT_ID = "jtav7daaeyw5d0a5ms4mcten5sv00d"
+
+
+def public_client_id():
+    """The environment override is for development; the shared ID is public."""
+    client_id = os.environ.get("AVB_TWITCH_PUBLIC_CLIENT_ID", PUBLIC_CLIENT_ID)
+    if not re.fullmatch(r"[a-zA-Z0-9]{10,128}", client_id):
+        raise TwitchConfigurationError("PublicアプリのClient IDが設定されていません。")
+    return client_id
+
+
 CONFIG_PATH = Path("settings") / "config.json"
 
 
@@ -122,6 +134,8 @@ def load_config() -> Config:
 
     data = _load_json(CONFIG_PATH)
 
+    if any(key not in data for key in ("client_id", "client_secret", "channel", "redirect_uri", "token_file", "scopes")):
+        raise TwitchConfigurationError("旧認証方式の設定がありません。通常の新認証方式をご利用ください。")
     token_path = Path(data["token_file"])
 
     protect_private_file(token_path)
@@ -137,11 +151,15 @@ def load_config() -> Config:
 
 def load_public_config() -> Config:
     """旧認証の設定、トークン、バックアップには書き込まない。"""
-    client_id = os.environ.get("AVB_TWITCH_PUBLIC_CLIENT_ID", "")
-    if not re.fullmatch(r"[a-zA-Z0-9]{10,128}", client_id):
-        raise TwitchConfigurationError(
-            "環境変数 AVB_TWITCH_PUBLIC_CLIENT_ID にPublicアプリのClient IDを設定してください。"
-        )
+    return _load_local_config(public_client_id=public_client_id())
+
+
+def load_audio_config() -> Config:
+    """音声テストにはTwitch設定も認証情報も必要としない。"""
+    return _load_local_config(public_client_id=None)
+
+
+def _load_local_config(*, public_client_id: str | None) -> Config:
     # Keep dictionary, log, configuration and credential roots consistent.
     if Path.cwd() != Path(__file__).resolve().parents[1]:
         raise TwitchConfigurationError("プロジェクトのルートから起動してください。")
@@ -156,23 +174,25 @@ def load_public_config() -> Config:
                 data = json.loads(f.read().decode("utf-8"))
         finally:
             os.close(directory)
-        return _make_config(data, public_client_id=client_id)
+        return _make_config(data, public_client_id=public_client_id, include_legacy=False)
     except Exception:
         raise TwitchConfigurationError(
             "settings/config.json の内容・所有者・権限（0600）を確認してください。"
         ) from None
 
 
-def _make_config(data: dict, *, public_client_id: str | None = None) -> Config:
-    public = public_client_id is not None
+def _make_config(data: dict, *, public_client_id: str | None = None,
+                 include_legacy: bool | None = None) -> Config:
+    if include_legacy is None:
+        include_legacy = public_client_id is None
     return Config(
         public_client_id=public_client_id,
-        client_id="" if public else data.get("client_id", ""),
-        client_secret="" if public else data.get("client_secret", ""),
-        channel="" if public else data["channel"],
-        redirect_uri="" if public else data["redirect_uri"],
-        token_file="" if public else data["token_file"],
-        scopes=[] if public else _load_scopes(data),
+        client_id="" if not include_legacy else data.get("client_id", ""),
+        client_secret="" if not include_legacy else data.get("client_secret", ""),
+        channel="" if not include_legacy else data["channel"],
+        redirect_uri="" if not include_legacy else data["redirect_uri"],
+        token_file="" if not include_legacy else data["token_file"],
+        scopes=[] if not include_legacy else _load_scopes(data),
         game_dictionary=data["game_dictionary"],
         tts=_load_tts_config(data),
         aivis=_load_aivis_config(data),

@@ -95,8 +95,9 @@ AivisVoiceBridgeでは、
 
 ### AivisVoiceBridgeの起動
 
-音声エンジンを起動し、
-AivisVoiceBridge本体を起動してください。
+音声エンジンを起動し、Twitch認証を済ませてWeb UIの「読み上げ開始」を押してください。[Twitch認証の手順](twitch-setup.md)
+
+端末から直接起動する場合は、Web UIからの読み上げを停止してから以下を実行してください。
 
 ```bash
 uv run --locked main.py

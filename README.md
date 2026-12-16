@@ -12,7 +12,7 @@ OBS Studioと連携することで、読み上げ音声を
 
 ## 現在のバージョン
 
-**v1.4.0**
+**v1.5.0**
 
 ## 主な機能
 
@@ -23,10 +23,11 @@ OBS Studioと連携することで、読み上げ音声を
 - 話者、スタイル、話速、音高、音量の調整
 - 辞書による読み替えとコメントの整形
 - 連投、長文、URLのみのコメントなどの読み上げ制御
-- ブラウザから操作できるローカルWeb設定画面
+- Web UIからのTwitch認証・読み上げ開始・停止
+- Client IDやClient Secretの入力が不要なTwitch認証
 - 常駐音声出力と簡易レベルメーター
 - OBS Studioでの読み上げ音声の個別キャプチャ
-- 再生中の音楽情報のTwitchチャットへの自動投稿（実験的機能）
+- 旧認証方式の互換起動（楽曲情報の自動投稿は旧方式のみの実験的機能）
 
 ## 対応環境
 
@@ -41,8 +42,8 @@ v1.4.0以降はLinuxを正式なサポート対象とします。
 
 ### 動作確認済み環境
 
-- Ubuntu 26.04
-- Fedora Linux 45
+- Ubuntu 26.04（v1.5.0の新認証・読み上げを確認）
+- Fedora Linux 45（v1.4.0の動作確認実績。v1.5.0の新認証は未検証）
 
 Windows向けの既存コードは残していますが、
 v1.4.0以降はWindowsでの動作確認や互換性の維持を保証しません。
@@ -58,7 +59,7 @@ v1.4.0以降はWindowsでの動作確認や互換性の維持を保証しませ�
 - uv（未導入の場合はインストーラーから導入可能）
 - PortAudio
 - AivisSpeech Engine または VOICEVOX Engine
-- TwitchアカウントとTwitchアプリの認証情報
+- Twitchアカウント（配信する本人のアカウント）
 
 Python 3.14と必要なPythonパッケージは、
 インストーラーを使用して導入できます。
@@ -70,6 +71,7 @@ Docker、NVIDIA GPU、OBS Studioは必須ではありません。
 ### 1. インストール
 
 ```bash
+umask 022
 git clone https://github.com/tobiishundei/AivisVoiceBridge.git
 cd AivisVoiceBridge
 ./install.sh
@@ -106,41 +108,49 @@ NVIDIA Container Toolkitも必要です。
 
 詳しくは[音声エンジンの導入と管理](docs/tts-engines.md)を参照してください。
 
-### 3. 設定
+### 3. Web UIを起動
 
-Web UIを起動します。
+プロジェクトのディレクトリから以下を実行します。
 
 ```bash
 uv run --locked -m webui.app
 ```
 
-ブラウザで次のURLを開きます。
-
-http://127.0.0.1:17564
-
+ブラウザで [http://127.0.0.1:17564](http://127.0.0.1:17564) を開きます。
 音声エンジンへの接続先や話者などを設定できます。
 
-Twitchへの接続に必要な認証情報については、
-[Twitchの初期設定と認証](docs/twitch-setup.md)を参照してください。
+### 4. Twitchで認証する
 
-### 4. 音声テスト
+1. 「Twitch認証・読み上げ」欄で「Twitchで認証」を押す。
+2. 一時表示されたコードを「Twitch認証ページを開く」から開いたページに入力する。
+3. 読み上げたい自分のチャンネルのアカウントで認証を許可する。
+4. Web UIに戻り、認証アカウントと読み上げ対象を確認する。
+
+Twitch Developer Consoleへの利用者自身のアプリ登録、Client ID、Client Secret、Redirect URIの設定は不要です。新方式で要求するのはチャット読み取り権限のみです。
+
+### 5. 読み上げ開始
+
+Web UIで「読み上げ開始」を押します。
+「コメント受信中」と表示されたら、コメントを投稿して音声を確認してください。
+
+中断するときは「停止」を押します。Web UIを終了する場合は、起動したターミナルで `Ctrl+C` を押してください。
+
+次回は保存済みの認証情報を利用できます。
+詳しくは[Twitchの初期設定と認証](docs/twitch-setup.md)を参照してください。
+
+#### 音声テスト
+
+読み上げを停止した状態で以下を実行すると、Twitchへ接続せず音声出力を確認できます。
 
 ```bash
 uv run --locked main.py --audio-test
 ```
 
-Twitchに接続せず、音声合成と音声出力の動作を確認できます。
-OBS Studioを起動する必要はありません。
+#### v1.4.0以前からの更新
 
-### 5. 起動
-
-```bash
-uv run --locked main.py
-```
-
-初回起動時はブラウザでTwitchの認証を行います。
-
-終了する場合は、起動したターミナルで `Ctrl+C` を押してください。
+設定・辞書・旧認証情報をバックアップしてから更新してください。
+旧方式のトークンを新方式へ自動転用せず、初回に新方式の認証を行います。
+旧方式を継続利用する場合は[移行手順と互換起動](docs/installation.md)を参照してください。
 
 ## OBS Studioとの連携
 
@@ -173,7 +183,7 @@ PipeWire Audio Captureプラグインの組み合わせを推奨します。
 | [インストールと更新](docs/installation.md) | 必要環境、導入、更新、アンインストール |
 | [音声エンジンの導入と管理](docs/tts-engines.md) | Docker、CPU・GPU、データ管理 |
 | [OBS Studioとの連携](docs/obs-setup.md) | OBSの導入と個別音声キャプチャ |
-| [Twitchの初期設定と認証](docs/twitch-setup.md) | アプリ登録、初回認証、再認証 |
+| [Twitchの初期設定と認証](docs/twitch-setup.md) | 初回認証、読み上げ、再認証、認証解除 |
 | [設定ガイド](docs/configuration.md) | Web UI、音声プロファイル、辞書など |
 | [トラブルシューティング](docs/troubleshooting.md) | 問題発生時の確認と対処 |
 | [セキュリティ](docs/security.md) | 認証情報の管理と利用上の注意 |
@@ -183,7 +193,7 @@ PipeWire Audio Captureプラグインの組み合わせを推奨します。
 
 Twitchの認証情報や個人設定を第三者に公開しないでください。
 
-Web UIはローカル専用の設定画面です。
+Web UIはローカル専用の操作画面です。
 インターネットへ公開しないでください。
 
 ## ライセンス
@@ -194,11 +204,10 @@ AivisSpeech Engine、VOICEVOX Engine、各音声モデル、
 音声ライブラリ、OBS Studio、PipeWire Audio Captureなどの
 外部ソフトウェアは、それぞれのライセンスや利用規約に従ってください。
 
-本リポジトリには、音声エンジン本体、音声モデル、
-Twitchトークン、Client Secretを含む個人設定、
-個人用辞書にはサンプルデータを含めています。
+音声エンジン本体・音声モデルは各配布元から取得します。
+公開リポジトリには、個人のトークンや秘密情報を含めないでください。
 
-v1.4.0では、付属の個人用辞書ファイル
+付属の個人用辞書ファイル
 `dictionaries/personal/personal.json` はGitの追跡対象です。
 
 個人用辞書を編集する場合は、個人情報や機密情報を

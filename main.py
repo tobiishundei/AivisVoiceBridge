@@ -11,9 +11,11 @@ import sys
 
 from commands.audio_test import run_audio_test
 from core.application import Application
+from core.runtime_lock import RuntimeBusy, RuntimeLease
 from core.config import (
     TwitchConfigurationError,
     load_config,
+    load_audio_config,
     load_public_config,
     validate_twitch_credentials,
 )
@@ -29,25 +31,29 @@ def parse_args():
         description="AivisVoiceBridge", allow_abbrev=False
     )
 
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--audio-test",
         action="store_true",
         help="Play a long test voice for OBS audio setup",
     )
 
-    parser.add_argument(
-        "--twitch-public", action="store_true",
-        help="Public OAuthで自分のチャンネルを読み上げる（楽曲投稿なし）",
+    mode.add_argument(
+        "--twitch-public", dest="twitch_public", action="store_true",
+        help="Public OAuthで自分のチャンネルを読み上げる（既定、楽曲投稿なし）",
     )
+    mode.add_argument(
+        "--twitch-legacy", dest="twitch_public", action="store_false",
+        help="設定済みの旧認証方式を明示的に起動する（互換用）",
+    )
+    parser.set_defaults(twitch_public=True)
     parser.add_argument(
         "--twitch-login", action="store_true",
-        help="--twitch-public と併用して新規認証または同一ユーザーの再認証を行う",
+        help="新規認証または同一ユーザーの再認証を行う",
     )
     args = parser.parse_args()
-    if args.twitch_login and not args.twitch_public:
-        parser.error("--twitch-login には --twitch-public が必要です。")
-    if args.audio_test and args.twitch_public:
-        parser.error("--audio-test と --twitch-public は同時に使用できません。")
+    if args.twitch_login and (not args.twitch_public or args.audio_test):
+        parser.error("--twitch-login は新認証方式の読み上げでのみ使用できます。")
     return args
 
 
@@ -73,6 +79,20 @@ async def async_main():
     """
 
     args = parse_args()
+    try:
+        lease = RuntimeLease()
+    except RuntimeBusy as error:
+        raise TwitchAuthenticationError(str(error)) from None
+    except Exception:
+        raise TwitchAuthenticationError("読み上げ起動ロックの保存先を確認してください。") from None
+    with lease:
+        if args.audio_test:
+            await run_audio_test(load_audio_config())
+        else:
+            await _run_reading(args)
+
+
+async def _run_reading(args):
     if args.twitch_public:
         config = load_public_config()
         try:
@@ -86,10 +106,6 @@ async def async_main():
         return
 
     config = load_config()
-
-    if args.audio_test:
-        await run_audio_test(config)
-        return
 
     validate_twitch_credentials(config)
 

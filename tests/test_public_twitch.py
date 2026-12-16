@@ -532,7 +532,7 @@ class TestAuthenticationGuards(
                 None,
                 [],
                 PUBLIC_AUTH_SCOPES,
-                [PUBLIC_AUTH_SCOPES[0]],
+                [AuthScope.USER_WRITE_CHAT],
                 [
                     PUBLIC_AUTH_SCOPES[0],
                     PUBLIC_AUTH_SCOPES[0],

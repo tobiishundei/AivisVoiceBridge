@@ -20,9 +20,9 @@ import aiohttp
 
 AUTH_BASE_URL = "https://id.twitch.tv/oauth2"
 
+# Public mode only receives chat. Request the read permission only.
 TWITCH_SCOPES = (
     "user:read:chat",
-    "user:write:chat",
 )
 
 DEVICE_GRANT_TYPE = (

@@ -38,6 +38,27 @@ do
     fi
 done
 
+# The Public OAuth and configuration readers require user-owned directories
+# without group/other write access. Fresh clones should use umask 022.
+for directory in "$APP_DIR" "$APP_DIR/settings"; do
+    if [[ ! -d "$directory" || -L "$directory" || ! -O "$directory" ]]; then
+        echo "Error: Check the owner and directory type: $directory"
+        exit 1
+    fi
+    mode="$(stat -c '%a' -- "$directory")"
+    if (( (8#$mode & 8#022) != 0 )); then
+        echo "Error: Group or other users can write to: $directory (mode $mode)"
+        if [[ "$mode" == "775" || "$mode" == "770" ]]; then
+            echo "For a trusted local installation, remove only group write permission:"
+            printf '  chmod g-w -- %q\n' "$directory"
+            echo "Then run ./install.sh again."
+        else
+            echo "Review the permissions before continuing. No permissions have been changed."
+        fi
+        exit 1
+    fi
+done
+
 # Check uv
 
 echo "[1/6] Checking uv..."
@@ -241,11 +262,11 @@ echo ""
 uv run --locked --managed-python python --version
 
 echo ""
-echo "Start AivisVoiceBridge:"
-echo "  uv run --locked main.py"
-echo ""
-echo "Start Web UI:"
+echo "Start AivisVoiceBridge Web UI:"
 echo "  uv run --locked -m webui.app"
+echo ""
+echo "Command-line reading (after authorization):"
+echo "  uv run --locked main.py"
 echo ""
 echo "Audio test:"
 echo "  uv run --locked main.py --audio-test"
@@ -253,8 +274,10 @@ echo ""
 echo "Web UI URL:"
 echo "  http://127.0.0.1:17564"
 echo ""
-echo "Configure Twitch and start your TTS engine"
-echo "before using AivisVoiceBridge."
+echo "Open the Web UI to authorize Twitch and start reading comments."
+echo "A running AivisSpeech or VOICEVOX engine is required."
+echo "If an existing tokens/ directory has group-write permission,"
+echo "the Web UI can offer a permission repair. No legacy tokens are removed."
 
 echo ""
 echo "========================================"

@@ -1073,11 +1073,14 @@ class TestTokenValidation(
                 TEST_ACCESS_TOKEN
             )
 
+    async def test_read_scope_only_requested(self):
+        self.assertEqual(TWITCH_SCOPES, ("user:read:chat",))
+
     async def test_missing_scope(self):
         payload = make_validation_response()
 
         payload["scopes"] = [
-            "user:read:chat",
+            "user:write:chat",
         ]
 
         self.set_http_response(

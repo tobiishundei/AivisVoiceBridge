@@ -1,13 +1,20 @@
 import json
+import hmac
+import secrets
+import signal
 import socket
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from urllib.request import Request as UrlRequest
 from urllib.request import urlopen
 
 from flask import Flask, Response, jsonify, render_template, request
+from werkzeug.serving import WSGIRequestHandler
+
+from core.config import public_client_id, TwitchConfigurationError
+from webui.public_control import PublicControl, ControlError
 
 from core.secure_storage import (
     copy_private_file,
@@ -16,10 +23,21 @@ from core.secure_storage import (
 )
 
 
+class QuietPollingRequestHandler(WSGIRequestHandler):
+    """Keep errors, actions and app logs; omit only successful status polling."""
+    def log_request(self, code="-", size="-"):
+        if (getattr(self, "command", None) == "GET" and
+                getattr(self, "path", None) == "/api/public/status" and str(code) == "200"):
+            return
+        super().log_request(code, size)
+
+
 app = Flask(__name__)
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+control = PublicControl(PROJECT_ROOT)
+CONTROL_CSRF = secrets.token_urlsafe(32)
 CONFIG_PATH = PROJECT_ROOT / "settings" / "config.json"
 CONFIG_BACKUP_PATH = PROJECT_ROOT / "settings" / "config.json.backup"
 VERSION_PATH = PROJECT_ROOT / "VERSION"
@@ -36,8 +54,6 @@ GAME_DICTIONARY_DIR = (
 PERSONAL_DICTIONARY_DIR = (
     DICTIONARIES_ROOT / "personal"
 )
-TOKEN_BACKUP_SUFFIX = ".reauth-backup"
-AUTH_STATUS_FILENAME = "auth_status.json"
 VOICE_PROFILE_NAMES = {
     "default": "通常ユーザー",
     "broadcaster": "配信者",
@@ -110,21 +126,7 @@ def load_config() -> dict[str, Any]:
             "JSONオブジェクトである必要があります。"
         )
 
-    token_path = resolve_project_path(
-        config.get(
-            "token_file",
-            "tokens/user_token.json",
-        )
-    )
-
-    protect_private_file(token_path)
-
-    protect_private_file(
-        token_path.with_name(
-            f"{token_path.name}{TOKEN_BACKUP_SUFFIX}"
-        )
-    )
-
+    # Public Web UI must never chmod, move or read legacy token files.
     return config
 
 
@@ -152,138 +154,6 @@ def save_config(
         indent=2,
         trailing_newline=True,
     )
-
-def resolve_project_path(
-    configured_path: Any,
-) -> Path:
-    """
-    config.json内のパスを
-    プロジェクト直下基準の絶対パスへ変換する。
-    """
-    path = Path(
-        str(configured_path).strip()
-    )
-
-    if path.is_absolute():
-        return path
-
-    return PROJECT_ROOT / path
-
-def get_twitch_auth_status(
-    config: dict[str, Any],
-) -> dict[str, Any]:
-    """
-    Twitchトークンファイルと、
-    本体が記録した認証ユーザー情報を確認する。
-    """
-    token_path = resolve_project_path(
-        config.get(
-            "token_file",
-            "tokens/user_token.json",
-        )
-    )
-
-    status_path = (
-        token_path.parent
-        / AUTH_STATUS_FILENAME
-    )
-
-    token_exists = (
-        token_path.is_file()
-        and token_path.stat().st_size > 0
-    )
-
-    status: dict[str, Any] = {
-        "token_path": str(token_path),
-        "token_exists": token_exists,
-        "status_path": str(status_path),
-        "authenticated": False,
-        "login": None,
-        "display_name": None,
-        "user_id": None,
-        "checked_at": None,
-        "message": "",
-    }
-
-    if not token_exists:
-        status["message"] = (
-            "トークンファイルがありません。"
-            " AivisVoiceBridgeを起動すると"
-            "認証が開始されます。"
-        )
-
-        return status
-
-    if not status_path.exists():
-        status["message"] = (
-            "トークンファイルは存在しますが、"
-            "認証ユーザー情報はまだ記録されていません。"
-            " AivisVoiceBridgeを一度起動してください。"
-        )
-
-        return status
-
-    try:
-        with status_path.open(
-            "r",
-            encoding="utf-8",
-        ) as file:
-            saved_status = json.load(file)
-
-    except (
-        OSError,
-        json.JSONDecodeError,
-    ):
-        status["message"] = (
-            "認証状態ファイルを"
-            "読み取れませんでした。"
-        )
-
-        return status
-
-    if not isinstance(saved_status, dict):
-        status["message"] = (
-            "認証状態ファイルの形式が"
-            "正しくありません。"
-        )
-
-        return status
-
-    status["authenticated"] = bool(
-        saved_status.get(
-            "authenticated",
-            False,
-        )
-    )
-
-    status["login"] = saved_status.get(
-        "login"
-    )
-
-    status["display_name"] = (
-        saved_status.get("display_name")
-    )
-
-    status["user_id"] = saved_status.get(
-        "user_id"
-    )
-
-    status["checked_at"] = (
-        saved_status.get("checked_at")
-    )
-
-    if status["authenticated"]:
-        status["message"] = (
-            "前回のAivisVoiceBridge起動時に"
-            "Twitch認証が成功しています。"
-        )
-    else:
-        status["message"] = (
-            "Twitch認証済みであることを"
-            "確認できませんでした。"
-        )
-
-    return status
 
 def get_engine_information(
     config: dict[str, Any],
@@ -1529,15 +1399,13 @@ def render_index(
         twitch_settings = get_twitch_settings(
             config
         )
-        twitch_auth_status = (
-            get_twitch_auth_status(config)
-        )
         dictionary_status = (
             get_dictionary_status(config)
         )
         return render_template(
             "index.html",
             config_loaded=True,
+            legacy_configured=all(key in config for key in ("client_id", "client_secret", "channel", "redirect_uri", "token_file", "scopes")),
             error_message=None,
             engine=engine,
             config_path=str(CONFIG_PATH),
@@ -1550,7 +1418,6 @@ def render_index(
             default_engine_ports=DEFAULT_ENGINE_PORTS,
             speech_settings=speech_settings,
             twitch_settings=twitch_settings,
-            twitch_auth_status=twitch_auth_status,
             dictionary_status=dictionary_status,
             app_version=get_app_version(),
         )
@@ -1559,6 +1426,7 @@ def render_index(
         return render_template(
             "index.html",
             config_loaded=False,
+            legacy_configured=False,
             error_message=str(error),
             engine=None,
             config_path=str(CONFIG_PATH),
@@ -1578,20 +1446,6 @@ def render_index(
             twitch_settings={
                 "channel": "",
                 "redirect_uri": "http://localhost:17563",
-            },
-            twitch_auth_status={
-                "token_path": "",
-                "token_exists": False,
-                "status_path": "",
-                "authenticated": False,
-                "login": None,
-                "display_name": None,
-                "user_id": None,
-                "checked_at": None,
-                "message": (
-                    "設定ファイルを読み込めないため、"
-                    "認証状態を確認できません。"
-                ),
             },
             dictionary_status={
                 "selected_game": "",
@@ -1634,82 +1488,92 @@ def render_index(
             app_version=get_app_version(),
         )
 
+@app.before_request
+def require_local_browser():
+    # Do not accept an arbitrary hostname (DNS rebinding) or cross-site writes.
+    if request.host not in ("127.0.0.1:17564", "localhost:17564",
+                            "127.0.0.1", "localhost"):
+        return "Local Web UI only", 403
+    expected = "http://" + request.host
+    origin = request.headers.get("Origin")
+    if request.headers.get("Sec-Fetch-Site") == "cross-site" or (origin is not None and origin != expected):
+        return "Forbidden", 403
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        referer = urlsplit(request.headers.get("Referer", ""))
+        if origin != expected and (referer.scheme + "://" + referer.netloc != expected):
+            return "Forbidden", 403
+
+
+@app.after_request
+def privacy_headers(response):
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "same-origin"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@app.context_processor
+def public_ui_context():
+    try:
+        public_client_id()
+        configured = True
+    except TwitchConfigurationError:
+        configured = False
+    return dict(control_csrf=CONTROL_CSRF, public_configured=configured)
+
+
+def control_request_valid():
+    return hmac.compare_digest(request.headers.get("X-AVB-CSRF", "").encode(), CONTROL_CSRF.encode())
+
+
+@app.get("/api/public/status")
+def public_status():
+    if not control_request_valid():
+        return jsonify(message="操作画面を開き直してください。"), 403
+    return jsonify(control.state())
+
+
+@app.post("/api/public/action")
+def public_action():
+    if not control_request_valid():
+        return jsonify(message="操作画面を開き直してください。"), 403
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify(message="操作を確認してください。"), 400
+    action = payload.get("action")
+    try:
+        if action in ("authorize", "start", "disconnect"):
+            if action == "disconnect" and payload.get("confirm") is not True:
+                return jsonify(message="ローカル認証解除の確認が必要です。"), 400
+            control.launch(action)
+        elif action == "repair_permissions":
+            if payload.get("confirm") is not True:
+                return jsonify(message="権限変更の確認が必要です。"), 400
+            control.repair_permissions(payload.get("expected_mode"))
+        elif action == "stop":
+            if not control.stop():
+                return jsonify(message="停止可能な処理はありません。"), 409
+        elif action == "retry_save":
+            if not control.retry_save():
+                return jsonify(message="保存の再試行を待っていません。"), 409
+        else:
+            return jsonify(message="操作を確認してください。"), 400
+    except (ControlError, TwitchConfigurationError) as error:
+        return jsonify(message=str(error)), 409
+    except Exception:
+        return jsonify(message="操作を開始できませんでした。"), 500
+    return jsonify(accepted=True), 202
+
+
 @app.post("/prepare-twitch-reauth")
 def prepare_twitch_reauth():
-    """
-    現在のTwitchトークンを安全にバックアップし、
-    次回起動時に再認証される状態へ戻す。
-    """
-    try:
-        config = load_config()
+    # The previous UI moved credential files. Keep all legacy files intact.
+    return render_index(save_result={
+        "success": False,
+        "message": "旧認証のトークンは変更していません。新しいTwitch認証欄をご利用ください。",
+    })
 
-        token_path = resolve_project_path(
-            config.get(
-                "token_file",
-                "tokens/user_token.json",
-            )
-        )
-
-        status_path = (
-            token_path.parent
-            / AUTH_STATUS_FILENAME
-        )
-
-        backup_path = Path(
-            f"{token_path}{TOKEN_BACKUP_SUFFIX}"
-        )
-
-        if not protect_private_file(token_path):
-            return render_index(
-                save_result={
-                    "success": False,
-                    "message": (
-                        "トークンファイルがないため、"
-                        "再認証準備は不要です。"
-                        " AivisVoiceBridgeを起動すると"
-                        "認証が開始されます。"
-                    ),
-                }
-            )
-
-        protect_private_file(backup_path)
-
-        token_path.replace(
-            backup_path
-        )
-
-        if status_path.exists():
-            status_path.unlink()
-
-        return render_index(
-            save_result={
-                "success": True,
-                "message": (
-                    "Twitch再認証の準備ができました。"
-                    " AivisVoiceBridge本体を再起動すると、"
-                    "ブラウザ認証が開始されます。"
-                    f" 以前のトークンは"
-                    f" {backup_path} に退避しました。"
-                ),
-            }
-        )
-
-    except (
-        FileNotFoundError,
-        ValueError,
-        OSError,
-    ) as error:
-        return render_index(
-            save_result={
-                "success": False,
-                "message": (
-                    "Twitch再認証の準備に失敗しました。"
-                    " ファイルの状態とアクセス権限を"
-                    "確認してください。"
-                    f" ({type(error).__name__})"
-                ),
-            }
-        )
 
 @app.get("/")
 def index():
@@ -2648,11 +2512,23 @@ def main():
         "を開いてください。"
     )
 
-    app.run(
-        host="127.0.0.1",
-        port=17564,
-        debug=False,
-    )
+    def terminate(_signum, _frame):
+        raise KeyboardInterrupt
+
+    previous = signal.signal(signal.SIGTERM, terminate)
+    try:
+        app.run(
+            host="127.0.0.1",
+            port=17564,
+            debug=False,
+            use_reloader=False,
+            request_handler=QuietPollingRequestHandler,
+        )
+    finally:
+        try:
+            control.shutdown()
+        finally:
+            signal.signal(signal.SIGTERM, previous)
 
 
 if __name__ == "__main__":

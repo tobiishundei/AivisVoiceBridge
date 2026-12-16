@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import tempfile
 import time
+import threading
 from types import SimpleNamespace as Obj
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
@@ -22,6 +23,9 @@ from twitch.oauth import (
     DeviceAuthorization, OAuthInvalidToken, OAuthTokens, TokenValidation, TWITCH_SCOPES,
 )
 from twitch.twitch_client import TwitchAuthenticationError, TwitchClient
+from webui import app as web
+from webui.public_control import PublicControl
+from core.runtime_lock import RuntimeLease, RuntimeBusy, runtime_busy
 
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "settings/config.json.example"
@@ -42,10 +46,13 @@ class PublicChatTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(config, "__file__", str(self.root / "core/config.py")))
         self.enterContext(patch.object(public_chat, "_ROOT", self.root))
         self.enterContext(patch.dict(os.environ, {"AVB_TWITCH_PUBLIC_CLIENT_ID": CLIENT}))
-        self.original = json.loads(EXAMPLE.read_text(encoding="utf-8"))
-        data = self.original.copy()
-        for key in ("client_id", "client_secret", "token_file", "channel", "scopes", "redirect_uri"):
-            del data[key]
+        data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        self.assertTrue(set(data).isdisjoint(
+            ("client_id", "client_secret", "token_file", "channel", "scopes", "redirect_uri")))
+        self.original = {**data, "client_id": "legacy-client", "client_secret": "legacy-secret",
+                         "token_file": "tokens/user_token.json", "channel": "legacy",
+                         "scopes": ["CHAT_READ","CHAT_EDIT","USER_READ_CHAT","USER_BOT"],
+                         "redirect_uri": "http://localhost:17563"}
         data["speech"]["cooldown"] = 0
         self.path = self.root / "settings/config.json"
         self.path.parent.mkdir(mode=0o700)
@@ -119,10 +126,15 @@ class PublicChatTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_modes_and_no_legacy_fallback(self):
         with patch("sys.argv", ["main.py"]):
+            self.assertTrue(main.parse_args().twitch_public)
+        with patch("sys.argv", ["main.py", "--twitch-legacy"]):
             self.assertFalse(main.parse_args().twitch_public)
+        with patch("sys.argv", ["main.py", "--twitch-login"]):
+            self.assertTrue(main.parse_args().twitch_login)
         with patch("sys.argv", ["main.py", "--twitch-public", "--twitch-login"]):
             self.assertTrue(main.parse_args().twitch_login)
-        for args in (["--twitch-login"], ["--audio-test", "--twitch-public"],
+        for args in (["--twitch-login", "--twitch-legacy"], ["--audio-test", "--twitch-public"],
+                     ["--twitch-legacy", "--twitch-public"], ["--audio-test", "--twitch-login"],
                      ["--twitch-public", "--twitch-log"]):
             with patch("sys.argv", ["main.py", *args]), contextlib.redirect_stderr(io.StringIO()):
                 with self.assertRaises(SystemExit):
@@ -145,6 +157,29 @@ class PublicChatTests(unittest.IsolatedAsyncioTestCase):
         legacy = application.Application(config._make_config(self.original))
         self.assertIsInstance(legacy.client, TwitchClient)
         self.music.assert_called_once()
+
+    async def test_release_default_and_audio_without_twitch_settings(self):
+        # A release Client ID is sufficient; no environment variables or old
+        # credential fields are needed. Audio testing is independent even of it.
+        with patch.dict(os.environ, clear=False):
+            os.environ.pop("AVB_TWITCH_PUBLIC_CLIENT_ID", None)
+            with patch.object(config, "PUBLIC_CLIENT_ID", CLIENT),                  patch.object(main, "RuntimeLease", side_effect=lambda: RuntimeLease(self.root)),                  patch.object(main, "run_application", new_callable=AsyncMock) as run,                  patch("sys.argv", ["main.py"]):
+                await main.async_main()
+                run.assert_awaited_once()
+                cfg = run.await_args.args[0]
+                self.assertEqual(cfg.public_client_id, CLIENT)
+                self.assertEqual(cfg.token_file, "")
+            with patch.object(config, "PUBLIC_CLIENT_ID", ""),                  patch.object(main, "RuntimeLease", side_effect=lambda: RuntimeLease(self.root)),                  patch.object(main, "run_audio_test", new_callable=AsyncMock) as run,                  patch.object(config, "protect_private_file") as protect,                  patch("sys.argv", ["main.py", "--audio-test"]):
+                await main.async_main()
+                run.assert_awaited_once()
+                cfg = run.await_args.args[0]
+                self.assertIsNone(cfg.public_client_id)
+                self.assertEqual(cfg.client_secret, "")
+                protect.assert_not_called()
+            with self.assertRaisesRegex(config.TwitchConfigurationError, "旧認証方式"):
+                config.load_config()
+        self.oauth.validate_token.assert_not_awaited()
+        self.oauth.request_device_code.assert_not_awaited()
 
     async def test_login_speech_restart_and_shutdown(self):
         app = self.app()
@@ -279,3 +314,244 @@ class PublicChatTests(unittest.IsolatedAsyncioTestCase):
         self.oauth.refresh_token.assert_not_awaited()
         self.api.apply_access_token.assert_not_awaited()
         self.assertIsNone(app.client._manager)
+
+
+class WebControlTests(unittest.IsolatedAsyncioTestCase):
+    setUp = PublicChatTests.setUp
+    async def _until(self, predicate):
+        async with asyncio.timeout(5):
+            while not predicate():
+                await asyncio.sleep(0.02)
+
+    def _controller(self):
+        control = PublicControl(self.root)
+        self.addCleanup(control.shutdown)
+        return control
+
+    async def test_web_auth_start_stop_and_local_disconnect(self):
+        control = self._controller()
+        self.enterContext(patch.object(web, "control", control))
+        self.enterContext(patch.object(web, "CONFIG_PATH", self.path))
+        self.enterContext(patch.object(web, "CONFIG_BACKUP_PATH", self.root/"settings/config.json.backup"))
+        self.enterContext(patch.object(web, "DICTIONARIES_ROOT", self.root/"dictionaries"))
+        http = web.app.test_client()
+        origin = "http://127.0.0.1:17564"
+        headers = {"Origin": origin, "X-AVB-CSRF": web.CONTROL_CSRF}
+        def state():
+            response = http.get("/api/public/status", base_url=origin, headers=headers)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.headers["Cache-Control"], "no-store")
+            return response.json
+        def act(action, **args):
+            return http.post("/api/public/action", base_url=origin,
+                             headers=headers, json={"action": action, **args})
+        page=http.get("/", base_url=origin)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('public-authorize',page.text)
+        self.assertNotIn("旧認証方式の設定（互換用）", page.text)
+        self.assertNotIn('test-private',page.text)
+        self.assertFalse(state()["saved"])
+        self.assertEqual(http.get("/api/public/status",base_url=origin).status_code,403)
+        self.assertEqual(http.post("/api/public/action",base_url=origin,
+                                   headers={**headers,"Origin":"https://invalid.example"},
+                                   json={"action":"authorize"}).status_code,403)
+        self.assertEqual(http.get("/",base_url="http://invalid.example").status_code,403)
+        with RuntimeLease(self.root):
+            self.assertTrue(state()["external"])
+            self.assertEqual(act("authorize").status_code,409)
+        gate = threading.Event()
+        async def grant(*args):
+            while not gate.is_set():
+                await asyncio.sleep(0.02)
+            return OAuthTokens("test-a","test-r",7200)
+        self.oauth.wait_for_authorization.side_effect=grant
+        self.assertEqual(act("authorize").status_code,202)
+        await self._until(lambda: state()["code"] == "USER-CODE")
+        self.assertNotIn("test-private",json.dumps(state()))
+        self.assertEqual(act("start").status_code,409)
+        with self.assertRaises(RuntimeBusy):
+            RuntimeLease(self.root)
+        gate.set()
+        await self._until(lambda: state()["phase"]=="idle")
+        self.assertTrue(state()["saved"])
+        self.assertEqual(state()["login"],"test")
+        self.assertFalse(state()["receiving"])
+        self.assertIsNone(state()["code"])
+        self.tty.assert_not_called()
+        self.audio.start.assert_not_awaited()
+        legacy=self.root/"tokens/user_token.json"
+        legacy.write_bytes(b"legacy-placeholder")
+        legacy.chmod(0o640)
+        before=legacy.stat()
+        for index in range(2):
+            self.assertEqual(act("start").status_code,202)
+            await self._until(lambda: state()["receiving"])
+            self.assertEqual(state()["login_live"],"test")
+            socket, channel, user, callback, loop = self.subs[-1]
+            self.assertEqual((channel,user),("12","12"))
+            await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(callback(event(str(index))),loop))
+            await self._until(lambda: self.audio.output.await_count==index+1)
+            self.assertEqual(act("stop").status_code,202)
+            await self._until(lambda: state()["phase"]=="idle")
+            self.assertFalse(state()["external"])
+            self.assertFalse(state()["receiving"])
+            self.assertTrue(socket.cleanup_completed)
+        self.oauth.request_device_code.assert_awaited_once()
+        self.assertFalse(runtime_busy(self.root))
+        self.assertEqual(act("disconnect").status_code,400)
+        validate_calls=self.oauth.validate_token.await_count
+        self.assertEqual(act("disconnect",confirm=True).status_code,202)
+        await self._until(lambda: state()["phase"]=="idle")
+        self.assertFalse(state()["saved"],state()["message"])
+        self.assertIn("解除",state()["message"])
+        self.assertEqual(self.oauth.validate_token.await_count,validate_calls)
+        self.assertEqual(legacy.read_bytes(),b"legacy-placeholder")
+        self.assertEqual(legacy.stat().st_mode,before.st_mode)
+        self.assertFalse((self.root/"tokens/public/user_token.json").exists())
+        self.assertEqual(self.tts.synthesize.await_count,2)
+
+    async def test_web_cancel_and_retry(self):
+        control=self._controller()
+        async def wait(*args):
+            await asyncio.Event().wait()
+        self.oauth.wait_for_authorization.side_effect=wait
+        control.launch("authorize")
+        await self._until(lambda: control.state()["code"] is not None)
+        self.assertTrue(control.stop())
+        self.assertFalse(control.stop())
+        await self._until(lambda: control.state()["phase"]=="idle")
+        self.assertIsNone(control.state()["code"])
+        self.assertFalse(control.state()["saved"])
+        self.oauth.wait_for_authorization.side_effect=None
+        control.launch("authorize")
+        await self._until(lambda: control.state()["phase"]=="idle")
+        self.assertTrue(control.state()["saved"])
+
+
+    async def test_web_pending_save_keeps_owner_until_explicit_retry(self):
+        from core.secure_storage import SecureStorageUnsafeError
+        from twitch.public_token_storage import PublicTokenStorage
+        control = self._controller()
+        with patch.object(PublicTokenStorage, "save_stored_token",
+                          side_effect=SecureStorageUnsafeError("synthetic")):
+            control.launch("authorize")
+            await self._until(lambda: control.state()["phase"]=="save_pending")
+            with self.assertRaises(RuntimeBusy):
+                RuntimeLease(self.root)
+            self.assertFalse(control.stop())
+            self.assertIsNone(control.state()["code"])
+        self.assertTrue(control.retry_save())
+        await self._until(lambda: control.state()["phase"]=="idle")
+        self.assertTrue(control.state()["saved"])
+        self.assertFalse(runtime_busy(self.root))
+        self.oauth.request_device_code.assert_awaited_once()
+        self.oauth.refresh_token.assert_not_awaited()
+        self.assertFalse(control.retry_save())
+
+    async def test_web_permission_repair_requires_confirmation_and_preserves_legacy(self):
+        import stat
+        from webui import app as web
+        control = self._controller()
+        self.enterContext(patch.object(web, "control", control))
+        http = web.app.test_client()
+        origin = "http://127.0.0.1:17564"
+        headers = {"Origin": origin, "X-AVB-CSRF": web.CONTROL_CSRF}
+        def state():
+            return http.get("/api/public/status", base_url=origin, headers=headers).json
+        def act(**args):
+            return http.post("/api/public/action", base_url=origin, headers=headers,
+                             json={"action": "repair_permissions", **args})
+        tokens = self.root/"tokens"
+        self.assertFalse(tokens.exists())
+        self.assertFalse(state()["storage_error"])
+        self.assertIsNone(state()["repair_mode"])
+        tokens.mkdir()
+        tokens.chmod(0o775)
+        legacy = tokens/"user_token.json"
+        legacy.write_bytes(b"legacy-placeholder")
+        legacy.chmod(0o640)
+        before = legacy.stat()
+        self.assertEqual(state()["repair_mode"], 0o775)
+        self.assertIn("0775", state()["storage_message"])
+        self.assertEqual(stat.S_IMODE(tokens.stat().st_mode), 0o775)
+        self.assertEqual(act(expected_mode=0o775).status_code, 400)
+        self.assertEqual(act(confirm=True, expected_mode=0o770).status_code, 409)
+        with RuntimeLease(self.root):
+            self.assertEqual(act(confirm=True, expected_mode=0o775).status_code, 409)
+        self.assertEqual(stat.S_IMODE(tokens.stat().st_mode), 0o775)
+        self.assertEqual(act(confirm=True, expected_mode=0o775).status_code, 202)
+        self.assertEqual(stat.S_IMODE(tokens.stat().st_mode), 0o755)
+        self.assertFalse(state()["storage_error"])
+        self.assertIsNone(state()["repair_mode"])
+        self.assertIn("0755", state()["message"])
+        self.assertFalse((tokens/"public").exists())
+        self.assertEqual(legacy.read_bytes(), b"legacy-placeholder")
+        self.assertEqual((legacy.stat().st_ino, legacy.stat().st_mode, legacy.stat().st_mtime_ns),
+                         (before.st_ino, before.st_mode, before.st_mtime_ns))
+        self.oauth.request_device_code.assert_not_awaited()
+        self.oauth.validate_token.assert_not_awaited()
+        self.assertEqual(act(confirm=True, expected_mode=0o775).status_code, 409)
+
+    async def test_web_permission_repair_rejects_links_and_unsafe_modes(self):
+        import stat
+        from webui.public_control import ControlError
+        c = self._controller()
+        tokens = self.root/"tokens"
+        tokens.mkdir(mode=0o700)
+        tokens.chmod(0o777)
+        self.assertTrue(c.state()["storage_error"])
+        self.assertIsNone(c.state()["repair_mode"])
+        with self.assertRaises(ControlError):
+            c.repair_permissions(0o775)
+        self.assertEqual(stat.S_IMODE(tokens.stat().st_mode), 0o777)
+        tokens.chmod(0o770)
+        self.assertEqual(c.state()["repair_mode"], 0o770)
+        c.repair_permissions(0o770)
+        self.assertEqual(stat.S_IMODE(tokens.stat().st_mode), 0o750)
+        public = tokens/"public"
+        public.mkdir()
+        public.chmod(0o755)
+        self.assertTrue(c.state()["storage_error"])
+        self.assertIsNone(c.state()["repair_mode"])
+        self.assertIn("tokens/public", c.state()["storage_message"])
+        with self.assertRaises(ControlError):
+            c.repair_permissions(0o770)
+        public.rmdir()
+        destination = self.root/"original-tokens"
+        tokens.rename(destination)
+        destination.chmod(0o775)
+        tokens.symlink_to(destination, target_is_directory=True)
+        self.assertTrue(c.state()["storage_error"])
+        self.assertIsNone(c.state()["repair_mode"])
+        with self.assertRaises(ControlError):
+            c.repair_permissions(0o775)
+        self.assertEqual(stat.S_IMODE(destination.stat().st_mode), 0o775)
+
+    async def test_quiet_access_logging_is_limited_to_successful_polling(self):
+        from webui.app import QuietPollingRequestHandler
+        from werkzeug.serving import WSGIRequestHandler
+        handler = QuietPollingRequestHandler.__new__(QuietPollingRequestHandler)
+        with patch.object(WSGIRequestHandler, "log_request") as parent:
+            handler.command = "GET"
+            handler.path = "/api/public/status"
+            handler.log_request(200, "-")
+            parent.assert_not_called()
+            handler.log_request(403, "-")
+            parent.assert_called_once_with(403, "-")
+            parent.reset_mock()
+            handler.log_request(500, "-")
+            parent.assert_called_once_with(500, "-")
+            parent.reset_mock()
+            handler.command = "POST"
+            handler.path = "/api/public/action"
+            handler.log_request(202, "-")
+            parent.assert_called_once_with(202, "-")
+            parent.reset_mock()
+            handler.command = "GET"
+            handler.path = "/"
+            handler.log_request(200, "-")
+            parent.assert_called_once_with(200, "-")
+            parent.reset_mock()
+            del handler.path
+            handler.log_request(400, "-")
+            parent.assert_called_once_with(400, "-")

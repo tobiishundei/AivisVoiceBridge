@@ -7239,11 +7239,9 @@ class StoredTokenVerifiedConsistencyTests(unittest.TestCase):
             scopes=["user:write:chat"],
         )
 
-    def test_rejects_missing_write_scope(self):
-        self.assert_verified_invalid(
-            "VERIFIED状態のトークンに必須スコープがありません。",
-            scopes=["user:read:chat"],
-        )
+    def test_accepts_read_only_scope(self):
+        data = self.make_data(scopes=["user:read:chat"])
+        self.assertIsNone(_validate_stored_token_verified(data))
 
     def test_rejects_unknown_scopes_only(self):
         self.assert_verified_invalid(
@@ -7261,8 +7259,7 @@ class StoredTokenVerifiedConsistencyTests(unittest.TestCase):
                 "user:write:chat",
             ],
             [
-                "user:read:chat",
-                "USER:WRITE:CHAT",
+                "USER:READ:CHAT",
             ],
         )
 
@@ -7273,11 +7270,11 @@ class StoredTokenVerifiedConsistencyTests(unittest.TestCase):
                     scopes=scopes,
                 )
 
-    def test_rejects_duplicate_scope_without_other_required_scope(self):
+    def test_rejects_duplicate_scope_without_required_read_scope(self):
         cases = (
             [
-                "user:read:chat",
-                "user:read:chat",
+                "example:additional:scope",
+                "example:additional:scope",
             ],
             [
                 "user:write:chat",
@@ -7350,10 +7347,9 @@ class StoredTokenVerifiedConsistencyTests(unittest.TestCase):
             tuple(scopes),
         )
 
-    def test_rejects_additional_scopes_without_all_required_scopes(self):
+    def test_rejects_additional_scopes_without_required_read_scope(self):
         cases = (
             [
-                "user:read:chat",
                 "example:additional:scope",
             ],
             [
@@ -9059,7 +9055,7 @@ class StoredTokenCodecTests(unittest.TestCase):
     def test_consistency_errors_on_both_paths(self):
         for state, override in (
             (ValidationState.PENDING, {"user_id": "123"}),
-            (ValidationState.VERIFIED, {"scopes": ("user:read:chat",)}),
+            (ValidationState.VERIFIED, {"scopes": ("user:write:chat",)}),
             (ValidationState.REJECTED, {"rejection_reason": None}),
         ):
             with self.subTest(state=state):

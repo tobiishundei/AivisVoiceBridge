@@ -19,6 +19,7 @@ settings/config.json
 settings/config.json.backup
 settings/config.json.tmp
 tokens/
+/.avb-runtime.lock
 
 # OS / editor
 .DS_Store
