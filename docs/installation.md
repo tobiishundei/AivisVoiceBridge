@@ -11,7 +11,7 @@ v1.4.0以降はLinuxを正式なサポート対象とします。
 
 ### 動作確認済みOS
 
-- Ubuntu 26.04（v1.10.0の追加認証・フォロー通知・テスト通知・OBS横幅強調を確認）
+- Ubuntu 26.04（v1.11.0の個人・共有辞書管理・変換プレビュー・読み上げ反映・設定維持を確認。v1.10.0の追加認証・フォロー通知・テスト通知・OBS横幅強調も確認済み）
 - Fedora Linux 45（v1.4.0で確認。v1.5.0以降の新機能は未検証）
 
 その他のLinuxディストリビューションについては、
@@ -431,6 +431,8 @@ Web UIの「アプリを終了」を使用してください。
 
 更新内容は[変更履歴](../CHANGELOG.md)を参照してください。
 
+**v1.10.0以前からv1.11.0以降に更新する場合は、通常の手順を実行する前に、下記「v1.11.0への更新」を確認してください。**
+
 mainブランチを使用している場合は、
 以下の手順で更新できます。
 
@@ -446,6 +448,54 @@ git pull --ff-only
 
 新しいバージョンで設定項目が追加された場合などは、
 変更履歴や移行手順を確認してください。
+
+### v1.11.0への更新
+
+個人辞書のGit追跡を解除し、共有辞書とともに利用者データとして扱います。
+旧版で追跡されている個人辞書がGit更新によって削除されることがあるため、**必ず更新前にバックアップしてください**。
+
+1. 本体・Web UIを終了します。製品フォルダーに移動し、`git status --short` で変更を確認してください。
+2. 製品フォルダーの外に新しい非公開バックアップ先を作成し、`dictionaries/` 全体をコピーします。設定・認証情報等も通常の更新手順に従って保全してください。
+
+   ```bash
+   umask 077
+   BACKUP=$(mktemp -d "$HOME/avb-dictionaries-backup-XXXXXXXX")
+   cp -a -- dictionaries "$BACKUP/"
+   diff -qr -- dictionaries "$BACKUP/dictionaries"
+   printf '辞書バックアップ先: %s\n' "$BACKUP"
+   ```
+
+   コピー・比較が正常終了したことを確認し、バックアップ先を控えてください。以後は同じターミナルで作業してください。
+3. mainブランチで、個人辞書だけに未ステージの編集がある場合は、バックアップの内容が一致することを確認してから、その追跡ファイルだけを旧版の状態に戻せます。
+
+   ```bash
+   git diff --cached --quiet &&
+   cmp -- dictionaries/personal/personal.json "$BACKUP/dictionaries/personal/personal.json" &&
+   git restore --worktree -- dictionaries/personal/personal.json
+   ```
+
+   この操作は個人辞書の作業コピーを旧コミットの内容に戻します。バックアップを確認できない場合や他の変更・ステージ済み変更がある場合は実行せず、それらを保全してから更新方法を検討してください。
+   個人辞書に編集がない場合はこの操作は不要です。
+4. 他の意図しない変更がないことを確認し、通常の `git pull --ff-only` を実行します。更新に失敗した場合は、強制リセットや削除をせず、バックアップを保持してください。
+5. 更新成功後、バックアップした個人辞書・共有辞書が元の場所にあるか確認します。Gitによって削除されたファイルだけを復元します（既存ファイルと異なる場合は上書きせず確認してください）。
+
+   ```bash
+   if [ -d "$BACKUP/dictionaries/personal" ]; then
+       mkdir -p dictionaries/personal
+       cp -an -- "$BACKUP/dictionaries/personal/." dictionaries/personal/
+   fi
+   if [ -d "$BACKUP/dictionaries/shared" ]; then
+       mkdir -p dictionaries/shared
+       cp -an -- "$BACKUP/dictionaries/shared/." dictionaries/shared/
+   fi
+   ```
+
+   復元した内容を確認したうえで、`./install.sh` を実行してください。バックアップは確認後も保管してください。
+   手動編集した共通・ゲーム辞書に競合がある場合も、バックアップから必要な語句を確認して反映します。
+
+既存設定・認証情報・OBSブラウザソースの変更や追加認証は不要です。
+更新後は「辞書」画面から個人辞書の登録語句と変換プレビューを確認してください。
+共有辞書の導入・管理は[設定ガイド](configuration.md#7-辞書設定)を参照してください。
 
 ### v1.10.0への更新
 

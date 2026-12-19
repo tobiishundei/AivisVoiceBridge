@@ -153,7 +153,7 @@
         .test-status, .audio-player { display: none; margin-top: 12px; width: 100%; }
         .test-status.visible { display: flex; }
         .audio-player.visible { display: block; }
-        .dictionary-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
+        .dictionary-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
         .dictionary-stat { padding: 12px; background: #eef3f7; border-radius: 8px; }
         .dictionary-stat-label { margin: 0 0 4px; color: var(--muted); font-size: 12px; }
         .dictionary-stat-value { margin: 0; font-size: 21px; font-weight: 720; }
@@ -163,6 +163,19 @@
         .dictionary-files { display: grid; gap: 6px; list-style: none; padding: 0; margin: 12px 0 0; }
         .dictionary-file { display: flex; justify-content: space-between; gap: 14px; padding: 8px 10px; border-radius: 6px; background: #eef3f7; font-size: 13px; overflow-wrap: anywhere; }
         .dictionary-file-error { background: #ffeded; color: #9f292c; }
+        .dictionary-table-wrap { overflow-x: auto; margin-top: 12px; }
+        .dictionary-table { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: left; }
+        .dictionary-table th, .dictionary-table td { padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+        .dictionary-table th { background: #eef3f7; font-size: 13px; }
+        .dictionary-table td { font-size: 14px; white-space: pre-wrap; }
+        .dictionary-table .button { min-height: 32px; padding: 4px 9px; font-size: 12px; margin: 0 4px 4px 0; }
+        .dictionary-table td:nth-child(3) { font-size: 12px; }
+        .dictionary-table { min-width: 500px; }
+        .dictionary-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+        .dictionary-toolbar .form-group { flex: 1 1 180px; }
+        #dict-editor { border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin-top: 16px; }
+        #dict-preview-result { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 48px; padding: 12px; background: #eef3f7; border-radius: 7px; }
+        #dict-preview-audio { width: 100%; }
         .error-list { color: #9f292c; margin: 8px 0 0; padding-left: 20px; overflow-wrap: anywhere; }
         .overview-list { display: grid; gap: 0; margin: 0; }
         .overview-item { display: block; padding: 14px 0; border-bottom: 1px solid var(--line); text-decoration: none; }
@@ -1425,22 +1438,12 @@
                         使用するゲーム辞書
                     </label>
 
-                    {% if dictionary_status.available_games %}
-                    <select class="form-select" id="game-dictionary-select" name="game_dictionary" required>
+                    <select class="form-select" id="game-dictionary-select" name="game_dictionary">
+                        <option value="" {% if not dictionary_status.selected_game %}selected{% endif %}>使用しない</option>
                         {% for game_name in dictionary_status.available_games %}
-                        <option value="{{ game_name }}" {% if game_name==dictionary_status.selected_game %} selected {%
-                            endif %}>
-                            {{ game_name }}
-                        </option>
+                        <option value="{{ game_name }}" {% if game_name == dictionary_status.selected_game %}selected{% endif %}>{{ game_name }}</option>
                         {% endfor %}
                     </select>
-                    {% else %}
-                    <select class="form-select" id="game-dictionary-select" name="game_dictionary" disabled>
-                        <option>
-                            利用可能なゲーム辞書がありません
-                        </option>
-                    </select>
-                    {% endif %}
 
                     <p class="form-help">
                         <span class="code-value">
@@ -1450,15 +1453,12 @@
                     </p>
                 </div>
 
-                {% if dictionary_status.available_games %}
                 <div class="button-row">
-                    <button class="button button-save" type="submit">
-                        辞書設定を保存
-                    </button>
+                    <button class="button button-save" type="submit">辞書設定を保存</button>
                 </div>
-                {% endif %}
             </form>
 
+            <div id="dict-health">
             {% if dictionary_status.has_errors %}
             <div class="status status-error" style="margin-top: 20px;">
                 <span class="status-indicator"></span>
@@ -1487,13 +1487,14 @@
             </div>
             {% endif %}
 
+            </div>
             <div class="dictionary-summary">
                 <div class="dictionary-stat">
                     <p class="dictionary-stat-label">
                         共通辞書
                     </p>
 
-                    <p class="dictionary-stat-value">
+                    <p class="dictionary-stat-value" data-dict-count="common">
                         {{ dictionary_status.common.entry_count }}語
                     </p>
                 </div>
@@ -1503,9 +1504,14 @@
                         ゲーム辞書
                     </p>
 
-                    <p class="dictionary-stat-value">
+                    <p class="dictionary-stat-value" data-dict-count="game">
                         {{ dictionary_status.game.entry_count }}語
                     </p>
+                </div>
+
+                <div class="dictionary-stat">
+                    <p class="dictionary-stat-label">有効な共有辞書</p>
+                    <p class="dictionary-stat-value" data-dict-count="shared">{{ dictionary_status.shared.entry_count if dictionary_status.shared is defined else 0 }}語</p>
                 </div>
 
                 <div class="dictionary-stat">
@@ -1513,7 +1519,7 @@
                         個人辞書
                     </p>
 
-                    <p class="dictionary-stat-value">
+                    <p class="dictionary-stat-value" data-dict-count="personal">
                         {{ dictionary_status.personal.entry_count }}語
                     </p>
                 </div>
@@ -1523,7 +1529,7 @@
                         統合後の有効語数
                     </p>
 
-                    <p class="dictionary-stat-value">
+                    <p class="dictionary-stat-value" data-dict-count="effective">
                         {{ dictionary_status.effective_entry_count }}語
                     </p>
                 </div>
@@ -1539,7 +1545,7 @@
             ] %}
 
             {% for label, dictionary in dictionary_groups %}
-            <details class="dictionary-section" {% if not dictionary.exists or dictionary.files|selectattr("success", "equalto", false)|list %}open{% endif %}>
+            <details class="dictionary-section" data-dict-detail="{{ ['common', 'game', 'personal'][loop.index0] }}" {% if not dictionary.exists or dictionary.files|selectattr("success", "equalto", false)|list %}open{% endif %}>
                 <summary>{{ label }} · {{ dictionary.entry_count }}語 / {{ dictionary.file_count }}件</summary>
 
                 <dl class="settings-list">
@@ -1608,12 +1614,93 @@
                 →
                 <span class="code-value">game</span>
                 →
+                <span class="code-value">shared</span>
+                →
                 <span class="code-value">personal</span>
                 の順に読み込まれます。
                 同じ単語がある場合は、後から読み込まれる辞書が優先されます。
-                ゲーム辞書変更の反映にはAivisVoiceBridge本体の再起動が必要です。
+                Web UIから起動した読み上げには、正常な辞書設定を再起動せず反映できます。
             </p>
+            <div class="button-row">
+                <button class="button button-secondary" id="dict-reload" type="button">辞書を再読み込み</button>
+            </div>
+            <p id="dict-reload-status" class="notice" role="status"></p>
         </section>
+        <section class="card">
+            <h2>登録語句</h2>
+            <form id="dict-search-form" class="dictionary-toolbar">
+                <div class="form-group">
+                    <label class="form-label" for="dict-group">辞書</label>
+                    <select id="dict-group" class="form-select">
+                        <option value="personal">個人辞書</option>
+                        <option value="game">ゲーム辞書</option>
+                        <option value="common">共通辞書</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="dict-search">語句・読み方</label>
+                    <input class="form-input" id="dict-search" type="search" maxlength="256" placeholder="登録語句を検索" autocomplete="off">
+                </div>
+                <button type="submit" class="button button-secondary">検索</button>
+                <button type="button" id="dict-add" class="button button-save" disabled>新規登録</button>
+            </form>
+            <p id="dict-list-status" class="notice" role="status">辞書を読み込んでいます。</p>
+            <div class="dictionary-table-wrap">
+                <table class="dictionary-table">
+                    <thead><tr><th scope="col">変換前</th><th scope="col">読み方</th><th scope="col">出所・優先状態</th><th scope="col">操作</th></tr></thead>
+                    <tbody id="dict-rows"></tbody>
+                </table>
+            </div>
+            <div class="button-row">
+                <button id="dict-prev" type="button" class="button button-secondary" disabled>前へ</button>
+                <span id="dict-page" class="notice"></span>
+                <button id="dict-next" type="button" class="button button-secondary" disabled>次へ</button>
+            </div>
+            <form id="dict-editor" hidden autocomplete="off">
+                <h3 id="dict-editor-title">個人辞書に登録</h3>
+                <p id="dict-edit-source" class="notice"></p>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="dict-key" class="form-label">変換前</label>
+                        <input id="dict-key" class="form-input" required maxlength="256">
+                    </div>
+                    <div class="form-group">
+                        <label for="dict-reading" class="form-label">読み方</label>
+                        <input id="dict-reading" class="form-input" maxlength="1024">
+                        <p class="form-help">空欄にすると、この語句を読み上げ前の文章から取り除きます。</p>
+                    </div>
+                </div>
+                <div class="button-row">
+                    <button class="button button-save" id="dict-save" type="submit">保存</button>
+                    <button class="button button-secondary" id="dict-cancel" type="button">キャンセル</button>
+                </div>
+            </form>
+            <p id="dict-edit-status" class="notice" role="status"></p>
+            <p class="notice">共通・ゲーム辞書は参照用です。同じ語句を個人辞書に登録すると優先されます。</p>
+        </section>
+        <section class="card">
+            {% include "_shared_dictionary.html" %}
+        </section>
+        <section class="card">
+            <h2>変換プレビュー</h2>
+            <form id="dict-preview-form">
+                <div class="form-group">
+                    <label for="dict-preview-input" class="form-label">入力文章</label>
+                    <textarea required maxlength="200" id="dict-preview-input" class="form-textarea" placeholder="読み方を確認したい文章を入力"></textarea>
+                </div>
+                <div class="button-row">
+                    <button type="submit" id="dict-preview-button" class="button button-secondary">変換する</button>
+                    <button type="button" id="dict-preview-speak" class="button button-test" disabled>テスト読み上げ</button>
+                </div>
+            </form>
+            <p class="form-label">変換後</p>
+            <div id="dict-preview-result" aria-live="polite"></div>
+            <p id="dict-preview-status" class="notice" role="status"></p>
+            <audio controls id="dict-preview-audio" hidden></audio>
+            <p class="notice">テスト読み上げには通常ユーザーの音声プロフィールを使用します。実際のコメントでは辞書変換後に読み上げ条件が適用されます。</p>
+        </section>
+        <script>{% include "_dictionary_script.html" %}</script>
+        <script>{% include "_shared_dictionary_script.html" %}</script>
         </div>
         {% endif %}
         <div id="panel-system" class="panel" data-panel="system" aria-label="システム">

@@ -22,6 +22,9 @@ from music.artwork import artwork_kind, load_artwork
 from webui.public_control import PublicControl, ControlError
 from services.comment_overlay import OverlaySettings, load_overlay_settings, RANGES, CHOICES, ALERT_TYPES
 from services.alert_service import AlertSettings, load_alert_settings
+from services.dictionary_store import DictionaryStore, DictionaryError
+from services.dictionary_manager import DictionaryManager
+from services.shared_dictionary import import_document, encode as encode_shared_dictionary, MAX_FILE_BYTES as SHARED_MAX_BYTES
 from webui.instance import HOST, PORT, URL, WEB_LOCK, InstanceLease, InstanceBusy, identity
 
 from core.secure_storage import (
@@ -48,6 +51,7 @@ control = PublicControl(PROJECT_ROOT)
 _server = None
 _quit_lock = threading.Lock()
 _quit_requested = False
+_dictionary_lock = threading.Lock()
 CONTROL_CSRF = secrets.token_urlsafe(32)
 OVERLAY_CSRF = secrets.token_urlsafe(32)
 CONFIG_PATH = PROJECT_ROOT / "settings" / "config.json"
@@ -401,269 +405,34 @@ def get_twitch_settings(
         "redirect_uri": redirect_uri,
     }
 
+def dictionary_store():
+    return DictionaryStore(DICTIONARIES_ROOT)
+
+
 def get_available_game_dictionaries() -> list[str]:
-    """
-    dictionaries/game直下にある
-    ゲーム辞書ディレクトリ名を取得する。
-    """
-    if not GAME_DICTIONARY_DIR.is_dir():
-        return []
+    return dictionary_store().games()
 
-    dictionaries: list[str] = []
 
-    for directory in sorted(
-        GAME_DICTIONARY_DIR.iterdir(),
-        key=lambda path: path.name.lower(),
-    ):
-        if not directory.is_dir():
-            continue
+def dictionary_snapshot(config):
+    return dictionary_store().snapshot(config.get("game_dictionary", ""))
 
-        dictionaries.append(
-            directory.name
-        )
 
-    return dictionaries
+def get_dictionary_status(config: dict[str, Any]) -> dict[str, Any]:
+    return dictionary_snapshot(config).status()
 
-def inspect_dictionary_directory(
-    directory: Path,
-) -> dict[str, Any]:
-    """
-    指定ディレクトリ内のJSON辞書を検査する。
 
-    ファイル数、登録語数、エラー内容、
-    統合された辞書データを返す。
-    """
-    result: dict[str, Any] = {
-        "directory": str(directory),
-        "exists": directory.is_dir(),
-        "file_count": 0,
-        "entry_count": 0,
-        "files": [],
-        "errors": [],
-        "merged_entries": {},
-    }
+def parse_game_dictionary(value: Any) -> str:
+    if not isinstance(value, str):
+        raise DictionaryError("ゲーム辞書の指定が不正です。")
+    game = value.strip()
+    if game and game not in get_available_game_dictionaries():
+        raise DictionaryError("選択されたゲーム辞書は存在しません。")
+    return game
 
-    if not directory.is_dir():
-        result["errors"].append(
-            "辞書ディレクトリが存在しません。"
-        )
 
-        return result
+def update_dictionary_settings(config: dict[str, Any], game_dictionary: str) -> None:
+    config["game_dictionary"] = game_dictionary
 
-    json_files = sorted(
-        directory.rglob("*.json"),
-        key=lambda path: str(path).lower(),
-    )
-
-    result["file_count"] = len(json_files)
-
-    if not json_files:
-        result["errors"].append(
-            "JSON辞書ファイルがありません。"
-        )
-
-        return result
-
-    merged_entries: dict[str, str] = {}
-
-    for file_path in json_files:
-        relative_path = file_path.relative_to(
-            DICTIONARIES_ROOT
-        )
-
-        file_result: dict[str, Any] = {
-            "path": str(relative_path),
-            "entry_count": 0,
-            "success": False,
-            "error": None,
-        }
-
-        try:
-            with file_path.open(
-                "r",
-                encoding="utf-8",
-            ) as file:
-                data = json.load(file)
-
-            if not isinstance(data, dict):
-                raise ValueError(
-                    "JSONのルートはオブジェクトである"
-                    "必要があります。"
-                )
-
-            normalized_data: dict[str, str] = {}
-
-            for before, after in data.items():
-                if not isinstance(before, str):
-                    raise ValueError(
-                        "変換前の値は文字列である"
-                        "必要があります。"
-                    )
-
-                if not isinstance(after, str):
-                    raise ValueError(
-                        f"「{before}」の変換後の値は"
-                        "文字列である必要があります。"
-                    )
-
-                normalized_data[before] = after
-
-            file_result["entry_count"] = len(
-                normalized_data
-            )
-
-            file_result["success"] = True
-
-            merged_entries.update(
-                normalized_data
-            )
-
-        except (
-            OSError,
-            UnicodeDecodeError,
-            json.JSONDecodeError,
-            ValueError,
-        ) as error:
-            file_result["error"] = str(error)
-
-            result["errors"].append(
-                f"{relative_path}: {error}"
-            )
-
-        result["files"].append(
-            file_result
-        )
-
-    result["merged_entries"] = merged_entries
-    result["entry_count"] = len(
-        merged_entries
-    )
-
-    return result
-
-def get_dictionary_status(
-    config: dict[str, Any],
-) -> dict[str, Any]:
-    """
-    現在選択されている辞書と、
-    共通・ゲーム・個人辞書の状態を取得する。
-    """
-    selected_game = str(
-        config.get(
-            "game_dictionary",
-            "",
-        )
-    ).strip()
-
-    available_games = (
-        get_available_game_dictionaries()
-    )
-
-    common_status = (
-        inspect_dictionary_directory(
-            COMMON_DICTIONARY_DIR
-        )
-    )
-
-    personal_status = (
-        inspect_dictionary_directory(
-            PERSONAL_DICTIONARY_DIR
-        )
-    )
-
-    if selected_game:
-        selected_game_directory = (
-            GAME_DICTIONARY_DIR
-            / selected_game
-        )
-
-        game_status = (
-            inspect_dictionary_directory(
-                selected_game_directory
-            )
-        )
-
-    else:
-        game_status = {
-            "directory": "",
-            "exists": False,
-            "file_count": 0,
-            "entry_count": 0,
-            "files": [],
-            "errors": [
-                "ゲーム辞書が選択されていません。"
-            ],
-            "merged_entries": {},
-        }
-
-    effective_entries: dict[str, str] = {}
-
-    effective_entries.update(
-        common_status["merged_entries"]
-    )
-
-    effective_entries.update(
-        game_status["merged_entries"]
-    )
-
-    effective_entries.update(
-        personal_status["merged_entries"]
-    )
-
-    all_errors = [
-        *common_status["errors"],
-        *game_status["errors"],
-        *personal_status["errors"],
-    ]
-
-    return {
-        "selected_game": selected_game,
-        "available_games": available_games,
-        "common": common_status,
-        "game": game_status,
-        "personal": personal_status,
-        "effective_entry_count": len(
-            effective_entries
-        ),
-        "has_errors": bool(all_errors),
-        "errors": all_errors,
-    }
-
-def parse_game_dictionary(
-    value: Any,
-) -> str:
-    """
-    選択されたゲーム辞書名を検証する。
-    """
-    game_dictionary = str(value).strip()
-
-    if not game_dictionary:
-        raise ValueError(
-            "ゲーム辞書を選択してください。"
-        )
-
-    available_games = (
-        get_available_game_dictionaries()
-    )
-
-    if game_dictionary not in available_games:
-        raise ValueError(
-            "選択されたゲーム辞書は"
-            "存在しません。"
-        )
-
-    return game_dictionary
-
-def update_dictionary_settings(
-    config: dict[str, Any],
-    game_dictionary: str,
-) -> None:
-    """
-    使用するゲーム辞書を更新する。
-    """
-    config["game_dictionary"] = (
-        game_dictionary
-    )
 
 def get_speech_settings(
     config: dict[str, Any],
@@ -2370,81 +2139,142 @@ def save_music_settings():
         return render_index(save_result={"success": False, "message": "楽曲設定を保存できませんでした。"})
 
 
+def dictionary_apply_message(result):
+    return {
+        "live": "読み上げ中の辞書に反映しました。次に受信するコメントから有効です。",
+        "next": "次回の読み上げ開始時に反映されます。",
+        "restart": "現在の起動状態では即時反映できません。読み上げを開始し直してください。",
+        "invalid": "辞書にエラーがあるため、読み上げ中の辞書は変更していません。",
+    }[result]
+
+
 @app.post("/save-dictionary-settings")
 def save_dictionary_settings():
-    """
-    使用するゲーム辞書を保存する。
-    """
-    raw_game_dictionary = request.form.get(
-        "game_dictionary",
-        "",
-    )
-
     try:
-        game_dictionary = (
-            parse_game_dictionary(
-                raw_game_dictionary
-            )
-        )
+        with _dictionary_lock:
+            game = parse_game_dictionary(request.form.get("game_dictionary"))
+            config = load_config()
+            update_dictionary_settings(config, game)
+            snapshot = dictionary_snapshot(config)
+            if snapshot.errors:
+                raise DictionaryError("辞書に確認が必要な問題があるため、設定を変更していません。")
+            save_config(config)
+            applied = control.apply_dictionary(snapshot)
+        message = "ゲーム辞書の設定を保存しました。 " + dictionary_apply_message(applied)
+        return render_index(save_result={"success": True, "message": message})
+    except DictionaryError as exc:
+        return render_index(save_result={"success": False, "message": str(exc)})
+    except (ValueError, OSError):
+        return render_index(save_result={"success": False, "message": "辞書設定を保存できませんでした。辞書の状態を確認してください。"})
 
-    except ValueError as error:
-        return render_index(
-            save_result={
-                "success": False,
-                "message": str(error),
-            }
-        )
 
+@app.post("/api/dictionary")
+def manage_dictionary():
+    # POST avoids private search terms and preview text appearing in access URLs.
+    if not control_request_valid():
+        return jsonify(message="操作画面を開き直してください。"), 403
+    request.max_content_length = 32 * 1024
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify(message="リクエスト形式が正しくありません。"), 400
     try:
-        config = load_config()
+        with _dictionary_lock:
+            config = load_config()
+            store = dictionary_store()
+            snapshot = dictionary_snapshot(config)
+            action = body.get("action")
+            if action == "list":
+                group = body.get("group")
+                query, page = body.get("query", ""), body.get("page", 1)
+                if (not isinstance(group, str) or group not in snapshot.groups or
+                        not isinstance(query, str) or len(query) > 256 or
+                        type(page) is not int or not 1 <= page <= 100_000):
+                    raise DictionaryError("検索条件が正しくありません。")
+                result = snapshot.list_rows(group, query, page)
+                result["groups"] = {name: {key: value for key, value in g.status().items()
+                                            if key != "merged_entries"}
+                                    for name, g in snapshot.groups.items()}
+                return jsonify(result)
+            if action == "shared-status":
+                return jsonify(snapshot.catalog.status())
+            if action == "shared-rows":
+                return jsonify(snapshot.catalog.rows(snapshot, body))
+            if action == "shared-export":
+                snapshot.catalog.check(body)
+                pack = snapshot.catalog.find(body.get("id"))
+                return jsonify(id=pack["document"]["id"], json_text=encode_shared_dictionary(pack["document"]).decode("utf-8"))
+            if action == "shared-edit":
+                snapshot.catalog.mutate(store.root, body)
+                applied = control.apply_dictionary(dictionary_snapshot(config))
+                return jsonify(message="共有辞書を保存しました。 " + dictionary_apply_message(applied))
+            if action == "preview":
+                text = body.get("text")
+                if not isinstance(text, str) or not text.strip() or len(text) > 200:
+                    raise DictionaryError("プレビュー文章は1〜200文字で入力してください。")
+                try:
+                    text.encode("utf-8")
+                except UnicodeError:
+                    raise DictionaryError("不正なUnicode文字列があります。") from None
+                active = control.preview_dictionary(text)
+                if active is not None:
+                    result, limited = active
+                else:
+                    manager = DictionaryManager(DICTIONARIES_ROOT)
+                    manager.install(snapshot.entries)
+                    result, limited = manager.process_result(text)
+                profile = get_voice_settings(config, "default")
+                return jsonify(text=result, limited=limited, active=active is not None,
+                               errors=bool(snapshot.errors),
+                               voice={key: profile[key] for key in ("backend", "speaker", "speed", "pitch", "volume")})
+            if action == "edit":
+                store.edit_personal(snapshot, body)
+                snapshot = dictionary_snapshot(config)
+                applied = control.apply_dictionary(snapshot)
+                return jsonify(message="個人辞書を保存しました。 " + dictionary_apply_message(applied),
+                               applied=applied)
+            if action == "reload":
+                if snapshot.errors:
+                    raise DictionaryError("辞書にエラーがあるため、読み上げ中の辞書は変更していません。")
+                applied = control.apply_dictionary(snapshot)
+                return jsonify(message=dictionary_apply_message(applied), applied=applied)
+            raise DictionaryError("操作が正しくありません。")
+    except DictionaryError as exc:
+        return jsonify(message=str(exc)), 400
+    except (ValueError, OSError):
+        return jsonify(message="辞書の操作を完了できませんでした。保存先と現在の辞書状態を確認してください。"), 400
 
-        update_dictionary_settings(
-            config=config,
-            game_dictionary=game_dictionary,
-        )
 
-        save_config(config)
+@app.post("/api/dictionary/shared/import")
+def import_shared_dictionary():
+    if not control_request_valid():
+        return jsonify(message="操作画面を開き直してください。"), 403
+    request.max_content_length = SHARED_MAX_BYTES + 64 * 1024
+    try:
+        uploaded = request.files.get("file")
+        if uploaded is None:
+            raise DictionaryError("JSONファイルを選択してください。")
+        meta = {key: request.form.get(key, "") for key in ("name", "version", "author", "license", "theme", "source")}
+        doc = import_document(uploaded.read(SHARED_MAX_BYTES + 1), meta)
+        with _dictionary_lock:
+            config = load_config()
+            store = dictionary_store()
+            snapshot = dictionary_snapshot(config)
+            if request.form.get("action") == "preview":
+                return jsonify(snapshot.catalog.preview_import(snapshot, doc))
+            if request.form.get("action") == "import":
+                snapshot.catalog.import_pack(store.root, snapshot, doc, {
+                    "confirm": request.form.get("confirm") == "true",
+                    "update": request.form.get("update") == "true",
+                    "token": request.form.get("token"),
+                })
+                applied = control.apply_dictionary(dictionary_snapshot(config))
+                return jsonify(message="共有辞書を導入しました。 " + dictionary_apply_message(applied))
+            raise DictionaryError("操作が正しくありません。")
+    except DictionaryError as exc:
+        return jsonify(message=str(exc)), 400
+    except (ValueError, OSError):
+        return jsonify(message="共有辞書の操作を完了できませんでした。"), 400
 
-        dictionary_status = (
-            get_dictionary_status(config)
-        )
-
-        if dictionary_status["has_errors"]:
-            message = (
-                f"ゲーム辞書を"
-                f"「{game_dictionary}」へ変更しました。"
-                " ただし、辞書ファイルに"
-                "確認が必要な問題があります。"
-            )
-        else:
-            message = (
-                f"ゲーム辞書を"
-                f"「{game_dictionary}」へ変更しました。"
-                f" 有効な登録語数: "
-                f"{dictionary_status['effective_entry_count']}語"
-            )
-
-        return render_index(
-            save_result={
-                "success": True,
-                "message": message,
-            }
-        )
-
-    except (
-        FileNotFoundError,
-        ValueError,
-        OSError,
-    ) as error:
-        return render_index(
-            save_result={
-                "success": False,
-                "message": (
-                    "辞書設定を保存できませんでした。"
-                    f" {error}"
-                ),
-            }
-        )
 
 @app.post("/test-speech")
 def test_speech():

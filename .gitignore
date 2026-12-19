@@ -42,3 +42,7 @@ native/pipewire/build/
 
 # Local Docker Compose customization
 /compose.local.yaml
+
+# User dictionaries (never commit personal data or imported packs)
+/dictionaries/personal/
+/dictionaries/shared/

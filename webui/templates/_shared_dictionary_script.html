@@ -1,0 +1,175 @@
+(() => {
+    const $ = id => document.getElementById(id);
+    const csrf = {{ control_csrf | tojson }};
+    const fields = ["name","version","author","license","theme","source"];
+    let state = {packs:[],revision:null}, selected = null, page = 1, busy = false, loaded = false;
+    let mode = null, metaRevision = null, metaId = null, pending = null, exported = null, editor = null;
+    let generation = 0;
+    const message = text => $("shared-status").textContent = text;
+    const element = (tag,text) => {const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
+    const button = (text,fn,disabled=false) => {
+        const b=element("button",text); b.className="button button-secondary";b.type="button";
+        b.disabled=disabled;b.onclick=()=>{if(!busy)fn();};return b;
+    };
+    const pack = () => state.packs.find(p=>p.id===selected);
+    async function request(data,form=false) {
+        const headers={"X-AVB-CSRF":csrf};
+        if(!form)headers["Content-Type"]="application/json";
+        const r=await fetch(form?"/api/dictionary/shared/import":"/api/dictionary",{
+            method:"POST",headers,body:form?data:JSON.stringify(data)
+        });
+        const result=await r.json().catch(()=>({}));
+        if(!r.ok)throw new Error(result.message||"共有辞書の操作に失敗しました。");
+        return result;
+    }
+    async function run(fn) {
+        if(busy)return;
+        busy=true;
+        try{await fn();}catch(e){message(e.message);}finally{busy=false;}
+    }
+    function closeMeta() {
+        $("shared-meta").hidden=true;$("shared-import-review").hidden=true;
+        pending=null;mode=null;generation++;
+    }
+    function closeExport() {
+        $("shared-export-review").hidden=true;exported=null;$("shared-export-json").value="";
+    }
+    function closeEditor() {editor=null;$("shared-editor").hidden=true;}
+    function render() {
+        const list=$("shared-packs");list.replaceChildren();
+        $("shared-create").disabled=$("shared-import").disabled=!!state.error;
+        if(state.error){message(state.error);$("shared-entries").hidden=true;return;}
+        if(!state.packs.length){const tr=element("tr"),td=element("td","共有辞書はまだ登録されていません。");td.colSpan=4;tr.append(td);list.append(tr);}
+        state.packs.forEach((p,i)=>{
+            const tr=element("tr"),name=element("td"),status=element("td"),order=element("td"),ops=element("td");
+            name.append(element("strong",p.name),element("div","版 "+p.version+(p.theme?" / "+p.theme:"")),element("div",p.author||"作者不明"));
+            status.textContent=(p.enabled?"有効":"無効")+" / "+p.count+"語 / "+(p.editable?"自作":"導入済み");
+            order.append(button("↑",()=>mutate({operation:"move",id:p.id,direction:"up"}),i===0),button("↓",()=>mutate({operation:"move",id:p.id,direction:"down"}),i===state.packs.length-1));
+            ops.append(button(p.enabled?"無効化":"有効化",()=>mutate({operation:"enable",id:p.id,enabled:!p.enabled})),
+                button("内容",()=>run(async()=>{selected=p.id;page=1;$("shared-search").value="";closeEditor();await rows();})),
+                button(p.editable?"情報編集":"複製",()=>openMeta(p.editable?"metadata":"copy",p)),
+                button("エクスポート",()=>exportPack(p)),
+                button("削除",()=>{if(confirm("共有辞書「"+p.name+"」を削除しますか？"))mutate({operation:"delete_pack",id:p.id,confirm:true});}));
+            tr.append(name,status,order,ops);list.append(tr);
+        });
+    }
+    async function refresh() {
+        closeEditor();closeMeta();closeExport();
+        state=await request({action:"shared-status"});loaded=true;render();
+        if(pack())await rows();else{$("shared-entries").hidden=true;selected=null;}
+    }
+    async function mutate(body,revision=state.revision) {
+        return run(async()=>{
+            const result=await request({action:"shared-edit",revision,...body});
+            message(result.message);await refresh();
+            document.dispatchEvent(new CustomEvent("avb-dictionary-changed"));
+        });
+    }
+    function openMeta(action,p=null) {
+        closeMeta();closeExport();mode=action;metaRevision=state.revision;metaId=p?.id;
+        $("shared-meta-title").textContent={create:"共有辞書を新規作成",metadata:"辞書情報を編集",copy:"編集用の共有辞書を複製",import:"共有辞書を導入"}[action];
+        $("shared-file-group").hidden=action!=="import";$("shared-file").required=action==="import";
+        $("shared-file").value="";
+        fields.forEach(k=>{$("shared-"+k).value=p?.[k]??(k==="version"?"1.0":"");});
+        if(action==="copy")$("shared-name").value=p.name+"（複製）";
+        $("shared-name").required=action!=="import";$("shared-version").required=action!=="import";
+        $("shared-meta-save").textContent=action==="import"?"導入内容を確認":"保存";
+        $("shared-meta").hidden=false;$("shared-meta").scrollIntoView({block:"nearest"});
+    }
+    function metaValues() {return Object.fromEntries(fields.map(k=>[k,$("shared-"+k).value]));}
+    function importForm() {
+        const file=$("shared-file").files[0];
+        if(!file || file.size>16*1024*1024)throw new Error("16 MiB以下のJSONファイルを選択してください。");
+        const f=new FormData();f.append("file",file);
+        Object.entries(metaValues()).forEach(([k,v])=>f.append(k,v));return f;
+    }
+    $("shared-meta").addEventListener("input",()=>{generation++;pending=null;$("shared-import-review").hidden=true;});
+    $("shared-meta").onsubmit=event=>{
+        event.preventDefault();if(busy)return;
+        if(mode!=="import"){mutate({operation:mode,id:metaId,...metaValues()},metaRevision);return;}
+        run(async()=>{
+            const id=++generation, f=importForm();f.append("action","preview");
+            const result=await request(f,true);if(id!==generation||mode!=="import")return;
+            pending=result;
+            $("shared-import-info").textContent=result.name+" / 版 "+result.version+" / "+result.count+"語\n"+
+                "テーマ: "+(result.theme||"未指定")+" / 作者: "+(result.author||"不明")+"\nライセンス: "+(result.license||"不明")+" / 出所: "+(result.source||"未指定")+"\n"+
+                "新規 "+result.counts.new+" / 同一 "+result.counts.same+" / 競合 "+result.counts.conflict+
+                (result.update?"\n既存パック（版 "+result.existing_version+"）を更新・削除される語句 "+result.removed+" 件"+(result.existing_editable?"（自作辞書を導入済み辞書に置き換えます）":""):"\n新規導入（無効状態）")+
+                (result.counts.conflict>20?"\n競合は先頭20件を表示しています。":"");
+            const list=$("shared-conflicts");list.replaceChildren();
+            result.conflicts.forEach(c=>{const tr=element("tr");tr.append(element("td",c.key),element("td",c.current+" / "+c.source),element("td",c.incoming));list.append(tr);});
+            $("shared-import-confirm").textContent=result.update?"更新を確定":"導入を確定";
+            $("shared-import-review").hidden=false;
+        });
+    };
+    $("shared-import-confirm").onclick=()=>{
+        if(!pending||busy)return;
+        run(async()=>{
+            const f=importForm();f.append("action","import");f.append("confirm","true");
+            f.append("update",String(pending.update));f.append("token",pending.token);
+            const result=await request(f,true);message(result.message);await refresh();
+            document.dispatchEvent(new CustomEvent("avb-dictionary-changed"));
+        });
+    };
+    function exportPack(p) {
+        run(async()=>{
+            closeMeta();closeExport();
+            const result=await request({action:"shared-export",id:p.id,revision:state.revision});
+            exported=result;
+            $("shared-export-info").textContent=p.name+" / 版 "+p.version+" / "+p.count+"語 / "+(p.license||"ライセンス不明：再配布条件を確認してください。");
+            $("shared-export-json").value=exported.json_text;
+            $("shared-export-approved").checked=false;$("shared-download").disabled=true;
+            $("shared-export-review").hidden=false;
+        });
+    }
+    $("shared-export-approved").onchange=()=>{$("shared-download").disabled=!$("shared-export-approved").checked;};
+    $("shared-download").onclick=()=>{
+        if(!exported||!$("shared-export-approved").checked||busy)return;
+        const url=URL.createObjectURL(new Blob([exported.json_text],{type:"application/json"}));
+        const a=element("a");a.href=url;a.download=exported.id+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+        closeExport();message("選択した共有辞書をエクスポートしました。");
+    };
+    async function rows() {
+        const p=pack();if(!p){$("shared-entries").hidden=true;return;}
+        const data=await request({action:"shared-rows",id:p.id,page,query:$("shared-search").value});
+        if(data.revision!==state.revision){state={packs:data.packs,revision:data.revision,error:data.error};render();}
+        const live=pack();if(!live){$("shared-entries").hidden=true;return;}
+        if(page>1&&!data.rows.length){page=Math.max(1,Math.ceil(data.count/50));return rows();}
+        $("shared-entries").hidden=false;$("shared-entries-title").textContent=live.name+" の登録語句";
+        $("shared-entries-meta").textContent="版 "+live.version+" / 作者 "+(live.author||"不明")+" / ライセンス "+(live.license||"不明")+" / 出所 "+(live.source||"未指定")+(live.editable?"":" / 導入済み辞書は複製して編集できます。");
+        $("shared-count").textContent=data.count+"件";$("shared-add").disabled=!live.editable;
+        $("shared-page").textContent=page+" / "+Math.max(1,Math.ceil(data.count/50));
+        $("shared-prev").disabled=page===1;$("shared-next").disabled=page*50>=data.count;
+        const list=$("shared-rows");list.replaceChildren();
+        data.rows.forEach(r=>{
+            const tr=element("tr"),ops=element("td");
+            if(live.editable)ops.append(button("編集",()=>openEditor(r)),button("削除",()=>{if(confirm("この語句を削除しますか？\n"+r.key))mutate({operation:"delete",id:live.id,before:r.key,confirm:true},data.revision);}));
+            else ops.textContent="参照";
+            tr.append(element("td",r.key),element("td",r.reading||"（除去）"),element("td",!live.enabled?"無効":r.effective?"有効":"優先: "+(r.effective_source||"なし")),ops);list.append(tr);
+        });
+    }
+    function openEditor(row) {
+        if(!pack()?.editable)return;
+        editor={operation:row?"edit":"add",id:selected,before:row?.key,revision:state.revision};
+        $("shared-key").value=row?.key||"";$("shared-reading").value=row?.reading||"";
+        $("shared-editor").hidden=false;$("shared-key").focus();
+    }
+    $("shared-editor").onsubmit=e=>{
+        e.preventDefault();if(!editor||busy)return;
+        const reading=$("shared-reading").value;
+        if(!reading&&!confirm("この語句を読み上げ前の文章から取り除きますか？"))return;
+        mutate({...editor,key:$("shared-key").value,reading},editor.revision);
+    };
+    $("shared-search-form").onsubmit=e=>{e.preventDefault();run(async()=>{closeEditor();page=1;await rows();});};
+    $("shared-prev").onclick=()=>run(async()=>{closeEditor();if(page>1)page--;await rows();});
+    $("shared-next").onclick=()=>run(async()=>{closeEditor();page++;await rows();});
+    $("shared-add").onclick=()=>{if(!busy)openEditor(null);};
+    $("shared-meta-cancel").onclick=closeMeta;
+    $("shared-export-cancel").onclick=closeExport;
+    $("shared-edit-cancel").onclick=closeEditor;
+    $("shared-refresh").onclick=()=>run(refresh);
+    $("shared-create").onclick=()=>{if(!busy)openMeta("create");};
+    $("shared-import").onclick=()=>{if(!busy)openMeta("import");};
+    document.addEventListener("avb-panel",e=>{if(e.detail==="dictionary"&&!loaded)run(refresh);});
+    document.addEventListener("avb-personal-changed",()=>{if(loaded)run(refresh);});
+})();

@@ -1,0 +1,223 @@
+(() => {
+    const $ = id => document.getElementById(id);
+    const panel = $("panel-dictionary");
+    const headers = {"Content-Type":"application/json","X-AVB-CSRF":{{ control_csrf | tojson }}};
+    let page = 1, requestId = 0, defaultRevision = null, editable = false;
+    let editor = null, saving = false, preview = null, previewId = 0, audioUrl = null;
+    let loaded = false;
+    const labels = {common:"共通辞書",game:"ゲーム辞書",personal:"個人辞書"};
+
+    async function api(data) {
+        const response = await fetch("/api/dictionary", {
+            method:"POST", headers, body:JSON.stringify(data)
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.message || "辞書の操作に失敗しました。");
+        return result;
+    }
+    function element(tag, content, cls) {
+        const node = document.createElement(tag);
+        if (content !== undefined) node.textContent = content;
+        if (cls) node.className = cls;
+        return node;
+    }
+    function action(text, fn) {
+        const button = element("button", text, "button button-secondary");
+        button.type = "button";
+        button.disabled = saving;
+        button.addEventListener("click", fn);
+        return button;
+    }
+    function health(data) {
+        for (const [name, count] of Object.entries({...data.counts,effective:data.effective_count})) {
+            const node = panel.querySelector('[data-dict-count="'+name+'"]');
+            if (node) node.textContent = count + "語";
+        }
+        const healthNode = $("dict-health");
+        const status = element("div",undefined,"status " + (data.errors.length?"status-error":"status-success"));
+        status.style.marginTop = "20px";
+        status.append(element("span",undefined,"status-indicator"));
+        const content = element("div",undefined,"status-content");
+        content.append(element("p",data.errors.length?"辞書ファイルに確認が必要な問題があります。":"すべての有効な辞書を正常に読み取れました。","status-text"));
+        if (data.errors.length) {
+            const errors = element("ul",undefined,"error-list");
+            for (const error of data.errors) errors.append(element("li",error));
+            content.append(errors);
+        }
+        status.append(content);
+        healthNode.replaceChildren(status);
+        for (const [name, group] of Object.entries(data.groups)) {
+            const detail = panel.querySelector('[data-dict-detail="'+name+'"]');
+            if (!detail) continue;
+            const selection = group.directory ? group.directory.split("/").at(-1) : "使用しない";
+            const label = name === "game" ? labels[name] + " / " + selection : labels[name];
+            detail.querySelector("summary").textContent = label + " · " + group.entry_count + "語 / " + group.file_count + "件";
+            const values = detail.querySelectorAll("dd");
+            values[0].textContent = group.directory || "使用しない";
+            values[1].textContent = group.file_count + "件";
+            values[2].textContent = group.entry_count + "語";
+            detail.querySelector(".dictionary-files")?.remove();
+            if (group.files.length) {
+                const list = element("ul",undefined,"dictionary-files");
+                for (const file of group.files) {
+                    const item = element("li",undefined,"dictionary-file"+(file.success?"":" dictionary-file-error"));
+                    item.append(element("span",file.path+(file.error?" / "+file.error:"")),element("span",file.success?file.entry_count+"語":"エラー"));
+                    list.append(item);
+                }
+                detail.append(list);
+            }
+        }
+    }
+    function closeEditor() {
+        editor = null;
+        $("dict-editor").hidden = true;
+        $("dict-key").value = $("dict-reading").value = "";
+    }
+    function openEditor(row) {
+        if (saving || !editable) return;
+        editor = row ? {operation:"edit",source:row.source,before:row.key,revision:row.revision} :
+                       {operation:"add",revision:defaultRevision};
+        $("dict-editor-title").textContent = row ? "登録内容を編集" : "個人辞書に新規登録";
+        $("dict-edit-source").textContent = row ? row.source : "personal/personal.json";
+        $("dict-key").value = row ? row.key : "";
+        $("dict-reading").value = row ? row.reading : "";
+        $("dict-edit-status").textContent = "";
+        $("dict-editor").hidden = false;
+        $("dict-key").focus();
+    }
+    async function refresh() {
+        const id = ++requestId;
+        const group = $("dict-group").value;
+        $("dict-add").disabled = $("dict-prev").disabled = $("dict-next").disabled = true;
+        $("dict-rows").replaceChildren();
+        $("dict-list-status").textContent = "読み込み中…";
+        try {
+            const data = await api({action:"list",group,query:$("dict-search").value,page});
+            if (id !== requestId) return;
+            if (page > 1 && !data.rows.length) { page = Math.max(1,Math.ceil(data.count/data.per_page)); return refresh(); }
+            loaded = true;
+            health(data);
+            defaultRevision = data.default_revision;
+            editable = data.editable;
+            $("dict-list-status").textContent = data.count + "件" + (group==="personal"&&!editable?"（エラーを解消するまで編集できません）":"");
+            $("dict-page").textContent = page + " / " + Math.max(1,Math.ceil(data.count/data.per_page));
+            $("dict-prev").disabled = page === 1;
+            $("dict-next").disabled = page*data.per_page >= data.count;
+            $("dict-add").disabled = group !== "personal" || !editable || saving;
+            for (const row of data.rows) {
+                const tr = element("tr");
+                tr.append(element("td",row.key),element("td",row.reading || "（除去）"));
+                tr.append(element("td",row.source + "\n" + (row.effective ? "有効" : "優先: "+row.effective_source)));
+                const operations = element("td");
+                if (group === "personal" && editable) {
+                    operations.append(action("編集",()=>openEditor(row)),action("削除",()=>remove(row)));
+                } else operations.textContent = "参照";
+                tr.append(operations);
+                $("dict-rows").append(tr);
+            }
+        } catch (error) {
+            if (id !== requestId) return;
+            $("dict-list-status").textContent = error.message;
+            $("dict-page").textContent = "";
+        }
+    }
+    function invalidatePreview() {
+        previewId++;
+        preview = null;
+        $("dict-preview-speak").disabled = true;
+        $("dict-preview-result").textContent = "";
+        $("dict-preview-status").textContent = "";
+        const audio = $("dict-preview-audio");
+        audio.pause(); audio.removeAttribute("src"); audio.hidden = true;
+        if (audioUrl) { URL.revokeObjectURL(audioUrl); audioUrl = null; }
+    }
+    async function mutate(body) {
+        if (saving) return;
+        saving = true;
+        $("dict-save").disabled = $("dict-add").disabled = $("dict-reload").disabled = true;
+        invalidatePreview();
+        try {
+            const result = await api({action:"edit",...body});
+            $("dict-edit-status").textContent = result.message;
+            closeEditor();
+        } catch (error) {
+            $("dict-edit-status").textContent = error.message;
+        } finally {
+            saving = false;
+            $("dict-save").disabled = $("dict-reload").disabled = false;
+            await refresh();
+            document.dispatchEvent(new CustomEvent("avb-personal-changed"));
+        }
+    }
+    async function remove(row) {
+        if (saving || !window.confirm("この個人辞書の登録を削除しますか？\n"+row.key+" / "+row.source)) return;
+        closeEditor();
+        await mutate({operation:"delete",before:row.key,source:row.source,revision:row.revision,confirm:true});
+    }
+    $("dict-search-form").addEventListener("submit", event => {
+        event.preventDefault(); closeEditor(); page = 1; refresh();
+    });
+    $("dict-group").addEventListener("change",()=>{closeEditor(); page=1; refresh();});
+    $("dict-prev").addEventListener("click",()=>{closeEditor(); if(page>1)page--; refresh();});
+    $("dict-next").addEventListener("click",()=>{closeEditor(); page++; refresh();});
+    $("dict-add").addEventListener("click",()=>openEditor(null));
+    $("dict-cancel").addEventListener("click",closeEditor);
+    $("dict-editor").addEventListener("submit",event=>{
+        event.preventDefault();
+        if (!editor || saving) return;
+        const reading = $("dict-reading").value;
+        if (!reading && !window.confirm("空の読み方を登録すると、文章からこの語句を取り除きます。保存しますか？")) return;
+        mutate({...editor,key:$("dict-key").value,reading});
+    });
+    $("dict-reload").addEventListener("click",async()=>{
+        if(saving)return;
+        saving=true; $("dict-reload").disabled=true; invalidatePreview();
+        try {
+            const result=await api({action:"reload"});
+            $("dict-reload-status").textContent=result.message;
+            closeEditor();
+        } catch(error){$("dict-reload-status").textContent=error.message;}
+        finally {saving=false; $("dict-reload").disabled=false; refresh();}
+    });
+    $("dict-preview-input").addEventListener("input",invalidatePreview);
+    $("dict-preview-form").addEventListener("submit",async event=>{
+        event.preventDefault();
+        invalidatePreview();
+        const id=previewId;
+        $("dict-preview-status").textContent="変換中…";
+        try {
+            const result=await api({action:"preview",text:$("dict-preview-input").value});
+            if(id!==previewId)return;
+            preview=result;
+            $("dict-preview-result").textContent=result.text || "（空の文章）";
+            $("dict-preview-status").textContent=(result.active?"読み上げ中の辞書":"保存済み辞書")+"の変換結果"+(result.errors?"（辞書に要確認項目あり）":"")+(result.limited?"。過大な変換を防止し、正規化した元の文章を表示しました。":"。");
+            $("dict-preview-speak").disabled=!result.text.trim() || [...result.text].length>200 || result.voice.speaker===null;
+            if([...result.text].length>200) $("dict-preview-status").textContent+=" テスト音声は200文字以内です。";
+            if(result.voice.speaker===null) $("dict-preview-status").textContent+=" 通常ユーザーの話者を設定してください。";
+        } catch(error){if(id===previewId)$("dict-preview-status").textContent=error.message;}
+    });
+    $("dict-preview-speak").addEventListener("click",async()=>{
+        if(!preview)return;
+        const id=previewId, voice=preview.voice, text=preview.text;
+        $("dict-preview-speak").disabled=true;
+        $("dict-preview-status").textContent="音声を生成中…";
+        try {
+            const response=await fetch("/test-speech",{method:"POST",headers,body:JSON.stringify({...voice,style_id:voice.speaker,text})});
+            if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.message||"音声生成に失敗しました。");}
+            const blob=await response.blob();
+            if(id!==previewId)return;
+            if(audioUrl)URL.revokeObjectURL(audioUrl);
+            audioUrl=URL.createObjectURL(blob);
+            const audio=$("dict-preview-audio");
+            audio.src=audioUrl; audio.hidden=false;
+            $("dict-preview-status").textContent="テスト音声を生成しました。";
+            audio.play().catch(()=>{});
+        } catch(error){if(id===previewId)$("dict-preview-status").textContent=error.message;}
+        finally {if(id===previewId)$("dict-preview-speak").disabled=false;}
+    });
+    document.addEventListener("avb-panel",event=>{
+        if(event.detail==="dictionary" && !loaded) refresh();
+    });
+    document.addEventListener("avb-dictionary-changed",()=>{closeEditor();invalidatePreview();refresh();});
+    window.addEventListener("pagehide",()=>{if(audioUrl) URL.revokeObjectURL(audioUrl);});
+})();

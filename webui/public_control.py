@@ -86,6 +86,7 @@ class PublicControl:
         self._music_permission = None
         self._audio_backend = None
         self._alerts = None
+        self._dictionary = None
         self._alert_states = {}
         self._login = None
         self._cancel = False
@@ -120,6 +121,26 @@ class PublicControl:
             backend = self._audio_backend if self._phase == "running" else None
         level = backend.level_snapshot() if backend is not None else None
         return {"available": level is not None, "level": level if level is not None else 0.0}
+
+    def apply_dictionary(self, snapshot):
+        """Publish a complete validated mapping, without restarting Twitch or audio."""
+        if snapshot.errors:
+            return "invalid"
+        with self._lock:
+            if self._phase == "running" and self._dictionary is not None:
+                self._dictionary.install(snapshot.entries)
+                return "live"
+            if self._phase != "idle" or self._lease is not None:
+                return "restart"
+            try:
+                return "restart" if runtime_busy(self.root) else "next"
+            except Exception:
+                return "restart"
+
+    def preview_dictionary(self, text):
+        with self._lock:
+            manager = self._dictionary if self._phase == "running" else None
+        return manager.process_result(text) if manager is not None else None
 
     def test_alert(self, event):
         with self._lock:
@@ -280,6 +301,7 @@ class PublicControl:
                 if not self._cancel:
                     self._audio_backend = backend if isinstance(backend, PersistentAudioOutput) else None
                     self._alerts = application.alerts
+                    self._dictionary = application.dictionary
                     self._phase = "running"
             task = asyncio.create_task(application.wait())
             try:
@@ -337,6 +359,7 @@ class PublicControl:
                 self._music_permission = self._music_state = self._music_overlay_state = None
                 self._audio_backend = None
                 self._alerts = None
+                self._dictionary = None
                 self._alert_states = {}
                 self._login = None
                 self._phase = "stopping"

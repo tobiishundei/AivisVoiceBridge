@@ -1,0 +1,86 @@
+<h2>共有辞書</h2>
+<p class="notice">上から順に読み込みます。同じ語句は下にある有効な辞書が優先され、個人辞書が最優先です。新規作成・導入した辞書は無効状態です。</p>
+<div class="button-row">
+    <button type="button" id="shared-refresh" class="button button-secondary">再読み込み</button>
+    <button type="button" id="shared-create" class="button button-save">新規作成</button>
+    <button type="button" id="shared-import" class="button button-secondary">インポート</button>
+</div>
+<p id="shared-status" class="notice" role="status"></p>
+<div class="dictionary-table-wrap">
+    <table class="dictionary-table">
+        <thead><tr><th>辞書・版</th><th>状態・語数</th><th>順序</th><th>操作</th></tr></thead>
+        <tbody id="shared-packs"></tbody>
+    </table>
+</div>
+<form id="shared-meta" hidden autocomplete="off">
+    <h3 id="shared-meta-title"></h3>
+    <div class="form-group" id="shared-file-group" hidden>
+        <label class="form-label" for="shared-file">導入するJSONファイル（16 MiBまで）</label>
+        <input id="shared-file" type="file" accept=".json,application/json" class="form-input">
+        <p class="form-help">従来のJSONには以下の情報を入力してください。共有形式ではファイルのメタデータを使用します。</p>
+    </div>
+    <div class="form-grid">
+        <div class="form-group"><label class="form-label" for="shared-name">辞書名</label><input id="shared-name" class="form-input" maxlength="256"></div>
+        <div class="form-group"><label class="form-label" for="shared-version">版</label><input id="shared-version" class="form-input" maxlength="256" value="1.0"></div>
+        <div class="form-group"><label class="form-label" for="shared-theme">ゲーム・テーマ</label><input id="shared-theme" class="form-input" maxlength="256"></div>
+        <div class="form-group"><label class="form-label" for="shared-author">作者</label><input id="shared-author" class="form-input" maxlength="256"></div>
+        <div class="form-group"><label class="form-label" for="shared-license">ライセンス</label><input id="shared-license" class="form-input" maxlength="256" placeholder="不明の場合は空欄"></div>
+        <div class="form-group"><label class="form-label" for="shared-source">出所・URL（任意）</label><input id="shared-source" class="form-input" maxlength="256"></div>
+    </div>
+    <div class="button-row">
+        <button id="shared-meta-save" type="submit" class="button button-save">保存</button>
+        <button id="shared-meta-cancel" type="button" class="button button-secondary">キャンセル</button>
+    </div>
+</form>
+<div id="shared-import-review" hidden>
+    <h3>導入前の確認</h3>
+    <p id="shared-import-info" style="white-space:pre-wrap"></p>
+    <p class="notice">現在の有効辞書との比較です。競合しても個人辞書が優先されます。更新は対象パック全体を置き換えます。</p>
+    <div class="dictionary-table-wrap"><table class="dictionary-table">
+        <thead><tr><th>語句</th><th>現在の読み・出所</th><th>導入する読み</th></tr></thead>
+        <tbody id="shared-conflicts"></tbody>
+    </table></div>
+    <button type="button" id="shared-import-confirm" class="button button-save">導入を確定</button>
+</div>
+<div id="shared-export-review" hidden>
+    <h3>エクスポートする辞書の確認</h3>
+    <p id="shared-export-info" class="notice"></p>
+    <textarea id="shared-export-json" class="form-textarea" rows="8" readonly></textarea>
+    <p class="notice">出所・ライセンス・登録内容を確認し、共有してよい内容だけをエクスポートしてください。個人辞書や認証情報、設定は同梱しません。</p>
+    <label><input type="checkbox" id="shared-export-approved"> 内容と再配布条件を確認しました</label>
+    <div class="button-row">
+        <button type="button" id="shared-download" class="button button-save" disabled>JSONをダウンロード</button>
+        <button type="button" id="shared-export-cancel" class="button button-secondary">閉じる</button>
+    </div>
+</div>
+<div id="shared-entries" hidden>
+    <h3 id="shared-entries-title"></h3>
+    <p id="shared-entries-meta" class="notice"></p>
+    <form id="shared-search-form" class="dictionary-toolbar" autocomplete="off">
+        <div class="form-group"><label class="form-label" for="shared-search">語句・読み方</label><input id="shared-search" type="search" maxlength="256" class="form-input"></div>
+        <button type="submit" class="button button-secondary">検索</button>
+        <button type="button" id="shared-add" class="button button-save">新規登録</button>
+    </form>
+    <p id="shared-count" class="notice"></p>
+    <div class="dictionary-table-wrap">
+        <table class="dictionary-table">
+            <thead><tr><th>変換前</th><th>読み方</th><th>優先状態</th><th>操作</th></tr></thead>
+            <tbody id="shared-rows"></tbody>
+        </table>
+    </div>
+    <div class="button-row">
+        <button type="button" id="shared-prev" class="button button-secondary">前へ</button>
+        <span id="shared-page" class="notice"></span>
+        <button type="button" id="shared-next" class="button button-secondary">次へ</button>
+    </div>
+    <form id="shared-editor" hidden autocomplete="off">
+        <div class="form-grid">
+            <div class="form-group"><label for="shared-key" class="form-label">変換前</label><input id="shared-key" class="form-input" required maxlength="256"></div>
+            <div class="form-group"><label for="shared-reading" class="form-label">読み方</label><input id="shared-reading" class="form-input" maxlength="1024"></div>
+        </div>
+        <div class="button-row">
+            <button type="submit" class="button button-save">保存</button>
+            <button type="button" id="shared-edit-cancel" class="button button-secondary">キャンセル</button>
+        </div>
+    </form>
+</div>
