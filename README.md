@@ -65,7 +65,7 @@ v1.4.0以降はLinuxを正式なサポート対象とします。
 | Ubuntu | 主な開発・動作確認環境 |
 | Fedora | 動作確認対象 |
 | その他のLinux | 未検証 |
-| Windows | サポート対象外 |
+| Windows（ネイティブ） | サポート対象外（WSL2での利用は下記参照） |
 
 ### 動作確認済み環境
 
@@ -73,11 +73,40 @@ v1.4.0以降はLinuxを正式なサポート対象とします。
 - Fedora Linux 45（v1.4.0の動作確認実績。v1.5.0以降の新機能は未検証）
 
 Windows向けの既存コードは残していますが、
-v1.4.0以降はWindowsでの動作確認や互換性の維持を保証しません。
+v1.4.0以降はWindowsネイティブ版の動作確認や互換性の維持を保証しません。
 
 従来のWindows向け導入手順は
 [v1.3.0のREADME](https://github.com/tobiishundei/AivisVoiceBridge/blob/v1.3.0/README.md)
 を参照してください。
+
+### Windowsでの利用（WSL2）
+
+AivisVoiceBridgeはLinux向けの配信支援アプリですが、
+WindowsのWSL2を利用することで、Windows版OBS Studioと連携して
+使用することもできます。
+
+Windows 11 / WSL2 / Ubuntu 26.04 LTS環境で実機確認済みです。
+
+専用のAVB WSL Launcherを利用すると、AivisVoiceBridge、
+音声合成エンジン、Windows Media Bridgeの導入・起動・終了を
+まとめて管理できます。
+
+#### 関連プロジェクト
+
+- [AVB WSL Launcher](https://github.com/tobiishundei/avb-wsl-launcher)
+  - WSL2上のAVB配信環境を一括管理するランチャー
+- [Windows Media Bridge](https://github.com/tobiishundei/windows-media-bridge)
+  - Windowsの楽曲情報・アルバムアートをLinux側へ連携するツール
+
+#### 導入ガイド
+
+WSL2のインストールからWindows版OBSとの連携までの手順は、
+以下のnote記事をご参照ください。
+
+- [WindowsでAivisVoiceBridgeを使う方法 ― AVB WSL LauncherでWSL2配信環境を構築](https://note.com/shundei/n/nf2953d9c7a29)
+
+なお、AivisVoiceBridge本体は引き続きLinuxを正式な開発・
+サポート対象としています。Windowsネイティブ版を提供するものではありません。
 
 ## 必要環境
 
