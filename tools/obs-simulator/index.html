@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<!--
+MIT License
+
+Copyright (c) 2026 tobiishundei
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="AivisVoiceBridgeのOBSコメント表示を実際の設定範囲で試せる、ブラウザー内のシミュレーター"><title>AVB OBS Overlay Simulator</title><style>:root{color-scheme:dark;--bg:#0c121b;--panel:#131d29;--border:#293849;--muted:#a7b4c6;--text:#eef4fb;--mint:#64e4c5;--mint-dark:#112d2c;--input:#0e1723}*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans CJK JP","Noto Sans JP",sans-serif;font-size:16px;line-height:1.5;color:var(--text);background:var(--bg)}button,input,select,textarea{font:inherit}button,select,input{outline-offset:3px}button{cursor:pointer;font-weight:650;font-size:14px;border:1px solid transparent;border-radius:7px;padding:10px 12px;min-height:41px;transition:background .12s,border .12s}button:disabled{opacity:.42;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--mint)}a{color:var(--mint);text-decoration:none}a:hover{text-decoration:underline}.primary{color:#0b2825;background:var(--mint);border-color:var(--mint)}.primary:hover:not(:disabled){background:#a5f5e3}.secondary{color:var(--text);background:#1b2938;border-color:#35475c}.secondary:hover:not(:disabled){background:#273d51;border-color:#5d7a91}.wide{width:100%;margin-top:9px}.header{border-bottom:1px solid var(--border);background:#101925;padding:19px clamp(16px,3vw,40px);display:flex;align-items:center;justify-content:space-between;gap:18px}.brand{display:flex;gap:13px;align-items:center}.brandmark{width:46px;height:46px;display:flex;align-items:center;justify-content:center;gap:3px;background:#143431;border:1px solid #286e62;border-radius:12px}.brandmark i{width:4px;border-radius:4px;background:var(--mint);height:15px}.brandmark i:nth-child(2),.brandmark i:nth-child(4){height:25px}.brandmark i:nth-child(3){height:33px}h1,h2,h3,p{margin:0}h1{font-size:19px;font-weight:750;letter-spacing:.01em}.brand p{color:var(--muted);font-size:13px;margin-top:2px}.brand p span{color:var(--mint);font-weight:600}.header-right{display:flex;align-items:center;gap:20px;font-size:13px}.local{color:#a9dbc9;white-space:nowrap}.local-dot,.live i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--mint);margin-right:4px;box-shadow:0 0 9px #64e4c54d}main{max-width:1800px;margin:auto;padding:27px clamp(14px,2.7vw,40px) 12px}.intro{display:flex;align-items:end;justify-content:space-between;gap:15px;margin:0 0 22px}.intro h2{font-size:27px;line-height:1.25;letter-spacing:-.025em}.intro p{color:var(--muted);font-size:14px;margin-top:8px}.preset{display:flex;gap:8px;flex-wrap:wrap}.workspace{display:grid;grid-template-columns:minmax(270px,315px) minmax(390px,1fr) minmax(230px,270px);gap:16px;align-items:start}.panel{background:var(--panel);border:1px solid var(--border);border-radius:13px;min-width:0;overflow:hidden}.panel-top{padding:16px 17px;display:flex;gap:9px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);min-height:61px}.panel-top h2{font-size:17px}.small{font-size:12px;color:var(--muted)}.small.live{color:var(--mint);white-space:nowrap}.section{padding:16px 17px;border-bottom:1px solid var(--border)}.section:last-child{border-bottom:0}.section h3{font-size:14px;color:#d5dfed;font-weight:700;margin-bottom:12px}.field{margin-top:14px}.field:first-of-type{margin-top:0}.field-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:14px}.field-head label{color:#dce7f4}.field-head output{color:var(--mint);font-variant-numeric:tabular-nums;font-weight:700}.range-line{display:flex;align-items:center;gap:9px}input[type=range]{height:5px;accent-color:var(--mint);flex:1;min-width:0;cursor:pointer}input[type=number],select,textarea{color:var(--text);background:var(--input);border:1px solid #354659;border-radius:6px;padding:8px;min-width:0}select{width:100%;cursor:pointer;font-size:14px}input[type=number]{width:69px;padding:5px 6px;font-size:13px;font-variant-numeric:tabular-nums}.range-line input[type=number]{flex:none}.hint{font-size:12px;line-height:1.55;color:var(--muted);margin-top:8px}.switch{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;padding:8px 0;cursor:pointer}.switch input{appearance:none;position:relative;width:37px;height:21px;background:#33465a;border-radius:12px;border:1px solid #4a5c70;flex:none;cursor:pointer}.switch input:before{content:"";position:absolute;left:3px;top:3px;width:13px;height:13px;background:#d7e1ec;border-radius:100%;transition:transform .16s}.switch input:checked{background:#267d6c;border-color:var(--mint)}.switch input:checked:before{transform:translateX(16px);background:#effffb}.field-label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}.state{background:#1e3443;border:1px solid #36556b;color:#d3e7ff;font-size:12px;padding:5px 10px;border-radius:20px;white-space:nowrap}.state.active{background:#153e36;color:var(--mint);border-color:#2e7567}.view-tools{padding:12px 15px;display:flex;flex-wrap:wrap;gap:9px;align-items:center;border-bottom:1px solid var(--border);background:#101924}.view-tools label{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:5px}.view-tools select{width:auto;font-size:12px;max-width:130px;padding:6px}.view-tools input{width:64px}.preview-stage{position:relative;background:#0a1019;min-height:530px;display:flex;align-items:center;justify-content:center;padding:19px 14px 34px;overflow:hidden}.frame{position:relative;outline:1px solid #596f81;border-radius:2px;box-shadow:0 12px 40px #0006;overflow:hidden;flex:none}.scene{position:absolute;transform-origin:top left;overflow:hidden}.checker{background-color:#526271;background-image:conic-gradient(#647282 25%,#485665 0 50%,#647282 0 75%,#485665 0);background-size:32px 32px}.scene.dark{background:#242c37}.scene.light{background:#e4e9e9}.scene.scene-color{background:linear-gradient(145deg,#142e41,#38596d 40%,#7c5567 70%,#b18a65)}.stage-info{position:absolute;bottom:9px;color:#9eafc0;font-size:12px;left:15px;right:15px;text-align:center;font-variant-numeric:tabular-nums}.preview-foot{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);padding:10px 15px;border-top:1px solid var(--border)}#width-warning{color:#ffd28a}.comparison{padding:16px 17px;border-top:1px solid var(--border)}.comparison-heading{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:12px}.comparison h3{font-size:15px}.comparison-heading strong{color:var(--mint);font-size:14px}.bar-row{display:grid;grid-template-columns:40px 1fr 70px;gap:9px;align-items:center;font-size:13px;margin:8px 0}.bar-track{height:15px;border-radius:3px;background:#0d1621;overflow:hidden}.width-bar{height:100%;border-radius:3px;transition:width .2s}.width-bar.normal{background:#647d97}.width-bar.expanded{background:var(--mint)}.bar-row strong{text-align:right;font-variant-numeric:tabular-nums}.button-pair{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:9px}.test-title{font-size:13px;font-weight:650;padding:8px 10px;background:#0e1723;border:1px solid var(--border);border-radius:7px;color:#e1d7fa;overflow-wrap:anywhere}.history{list-style:none;margin:0;padding:0;font-size:12px;color:var(--muted);max-height:172px;overflow:auto}.history li{padding:7px 0;border-bottom:1px solid #253343}.history time{color:var(--mint);font-size:11px;margin-right:5px}.success{color:var(--mint);font-size:13px;margin-top:5px}.copy-section{background:#101924}.copy-section button:first-child{margin-top:0}#json{width:100%;height:248px;font-family:monospace;font-size:12px;margin-top:8px;resize:vertical}footer{font-size:12px;color:var(--muted);padding:23px 2px 15px;line-height:1.8}footer p+p{margin-top:6px}
+.avb-obs{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;padding:8px;overflow:hidden;font-family:system-ui,"Noto Sans CJK JP",sans-serif;--obs-bg:18,24,37;--obs-active-bg:13,49,50;--obs-ink:#f8fafc;--obs-name:#a5b4fc;--obs-accent:#5eead4;--obs-active-label:#99f6e4;--obs-line:rgba(203,213,225,.24);--obs-edge:rgba(148,163,184,.5);background:transparent;line-height:normal}
+.avb-obs[data-theme=light]{--obs-bg:248,250,252;--obs-active-bg:224,242,241;--obs-ink:#172033;--obs-name:#34527e;--obs-accent:#087f78;--obs-active-label:#095c57;--obs-line:rgba(51,65,85,.24);--obs-edge:rgba(51,65,85,.5)}
+.avb-obs[data-highlight=blue]{--obs-accent:#60a5fa;--obs-active-label:#bfdbfe;--obs-active-bg:23,49,82}.avb-obs[data-highlight=amber]{--obs-accent:#fbbf24;--obs-active-label:#fde68a;--obs-active-bg:65,45,16}.avb-obs[data-highlight=pink]{--obs-accent:#f472b6;--obs-active-label:#fbcfe8;--obs-active-bg:65,26,52}
+.avb-obs[data-theme=light][data-highlight=blue]{--obs-accent:#2563eb;--obs-active-label:#1d4ed8;--obs-active-bg:219,234,254}.avb-obs[data-theme=light][data-highlight=amber]{--obs-accent:#b45309;--obs-active-label:#92400e;--obs-active-bg:254,243,199}.avb-obs[data-theme=light][data-highlight=pink]{--obs-accent:#be185d;--obs-active-label:#9d174d;--obs-active-bg:252,231,243}
+.obs-card{flex-shrink:0;min-width:0;background:rgba(var(--obs-bg),var(--obs-alpha));border:1px solid var(--obs-line);border-left:4px solid var(--obs-edge);border-radius:12px;padding:9px 12px;color:var(--obs-ink);box-shadow:0 3px 14px rgba(0,0,0,.25);overflow:hidden;max-height:100%}.obs-card:first-child{margin-top:auto}.obs-card.active{background:rgba(var(--obs-active-bg),var(--obs-active-alpha));border-color:var(--obs-accent);border-left-color:var(--obs-accent)}.obs-card-head{font-weight:700;font-size:calc(var(--obs-font)*.76);line-height:1.25;display:flex;align-items:center;gap:8px;margin-bottom:4px}.obs-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;color:var(--obs-name)}.obs-playing{margin-left:auto;white-space:nowrap;color:var(--obs-active-label);font-size:calc(var(--obs-font)*.62)}.obs-message{font-size:var(--obs-font);line-height:1.35;overflow-wrap:anywhere;white-space:pre-wrap;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}.obs-music{border-left-color:#d8b4fe}.obs-music-label{font-size:calc(var(--obs-font)*.7);color:#d8b4fe;font-weight:700;margin-bottom:4px}.avb-obs[data-theme=light] .obs-music{border-left-color:#7e22ce}.avb-obs[data-theme=light] .obs-music-label{color:#7e22ce}.obs-music-title{font-weight:650}.obs-music-detail{font-size:calc(var(--obs-font)*.8);line-height:1.35;opacity:.85;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.obs-music-body{display:flex;gap:10px;align-items:center}.obs-music-art{width:clamp(48px,calc(var(--obs-font)*3.5),112px);aspect-ratio:1;border-radius:5px;flex-shrink:0;background:radial-gradient(circle at 48% 50%,#d5c3ab 0 5%,#17172c 6% 12%,#a89caa 13% 14%,#232433 15% 42%,#857d86 44% 46%,#272837 47%);box-shadow:inset 0 0 0 3px #dbcfb54d}.obs-music-art.a1{background:linear-gradient(150deg,#f4cf9f 20%,#ffe4b0 25%,#497fa3 26% 55%,#193e61 56%)}.obs-music-art.a2{background:radial-gradient(circle at 32% 28%,#b4e0a3 0 13%,transparent 14%),linear-gradient(115deg,#1b4b39,#73a97b,#183e40)}.obs-music-art.a3{background:repeating-linear-gradient(125deg,#edbb79 0 8px,#7b4e37 9px 15px,#1d3045 16px 25px)}.obs-music-text{flex:1;min-width:0}.avb-obs[data-width-mode=expand] .obs-card{align-self:flex-start;width:min(100%,var(--obs-normal-width));transition:width var(--obs-width-transition) ease}.avb-obs[data-width-mode=expand][data-alignment=right] .obs-card{align-self:flex-end}.avb-obs[data-width-mode=expand] .obs-card.expanded{width:min(100%,var(--obs-expanded-width))}.obs-music.emphasis{border-color:#d8b4fe}.obs-alert{border-left-color:#fbbf24}.obs-alert.emphasis{border-color:#fbbf24;background:rgba(65,45,16,var(--obs-active-alpha))}.obs-alert-label{font-weight:700;color:#fbbf24;font-size:calc(var(--obs-font)*.76);margin-bottom:4px}.obs-alert-name{font-weight:650}.avb-obs[data-theme=light] .obs-music.emphasis{border-color:#7e22ce}.avb-obs[data-theme=light] .obs-alert{border-left-color:#b45309}.avb-obs[data-theme=light] .obs-alert.emphasis{border-color:#b45309;background:rgba(254,243,199,var(--obs-active-alpha))}.avb-obs[data-theme=light] .obs-alert-label{color:#92400e}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}@media(min-width:1450px){.preview-stage{min-height:650px}}@media(max-width:1090px){.workspace{grid-template-columns:minmax(265px,315px) minmax(350px,1fr)}.controls{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr)}.controls .panel-top{grid-column:1/-1}.controls .section{border-right:1px solid var(--border)}}@media(max-width:700px){.header{align-items:start;padding:14px}.header-right{flex-direction:column;align-items:end;gap:6px}.local{font-size:11px}.brandmark{width:38px;height:38px}.brand h1{font-size:15px}.intro{align-items:start;flex-direction:column}.intro h2{font-size:23px}.workspace{display:flex;flex-direction:column}.workspace>.panel{width:100%}.preview{order:0}.controls{order:1;display:block}.settings{order:2}.preview-stage{min-height:470px}.intro p{font-size:13px}.controls .section{border-right:0}}
+.settings-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:8px;background:#0e1723;border-bottom:1px solid var(--border)}.settings-tabs button{padding:8px 3px;font-size:12px;color:#b6c3d4;background:transparent;border-color:transparent;min-height:36px;white-space:nowrap}.settings-tabs button.active{background:#25443f;color:var(--mint);border-color:#376c61}.measurement{display:flex;gap:11px;align-items:center;padding:7px 15px;background:#101d29;border-bottom:1px solid var(--border);font-size:12px;color:var(--muted)}.measurement strong{color:#e5effb;font-size:14px;font-variant-numeric:tabular-nums}.measurement span:last-child{margin-left:auto;color:var(--mint);font-weight:700;font-variant-numeric:tabular-nums}.settings .field{margin-top:11px}.settings .field:first-of-type{margin-top:0}.settings .section{padding-top:14px;padding-bottom:14px}.settings .field-head{margin-bottom:4px}[hidden]{display:none!important}@media(min-width:1091px){.preview{position:sticky;top:9px}}@media(max-width:700px){.settings{order:1}.controls{order:2}.header-right a{font-size:12px}}
+.header-right .mini{padding:5px 10px;min-height:32px;font-size:12px}.export-panel{padding:13px 15px;border-top:1px solid var(--border);background:#101924}.export-panel h3{font-size:14px;font-weight:700}.export-panel .hint{margin:3px 0 9px}.export-buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px}.export-buttons button{font-size:13px}.export-panel .success:empty{display:none}.obs-music-art{background:none!important;object-fit:cover;box-shadow:none!important;display:block}.png-error{color:#ffd28a!important}
+@media(max-width:700px){.brand p{font-size:11px}.header-right .mini{font-size:10px;white-space:nowrap}}
+</style></head>
+<body>
+<header class="header"><div class="brand"><span class="brandmark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><div><h1>AVB OBS 表示シミュレーター</h1><p>AivisVoiceBridge <span>v1.11.1</span> 対応 · Overlay Simulator v1.0.0</p></div></div><div class="header-right"><span class="local"><span class="local-dot"></span> ブラウザー内処理</span><a href="https://github.com/tobiishundei/AivisVoiceBridge" target="_blank" rel="noopener">GitHub</a><button id="download-html" class="secondary mini">HTML保存</button></div></header>
+<main>
+<div class="intro"><div><h2>配信前に、表示を試す。</h2><p>コメント・楽曲・イベントの表示を設定し、ダミーデータで強調演出を確認できます。</p></div><div class="preset"><button id="demo" class="secondary">デモプリセット</button><button id="defaults" class="secondary">AVB初期値に戻す</button><button id="quick-copy" class="primary">設定値をコピー</button></div></div>
+<div class="workspace">
+<aside class="panel settings"><div class="panel-top"><h2>表示設定</h2><span class="small live"><i></i> 即時反映</span></div>
+<nav class="settings-tabs" aria-label="設定カテゴリ"><button id="tab-width" class="active" aria-pressed="true">横幅・強調</button><button id="tab-general" aria-pressed="false">デザイン</button><button id="tab-media" aria-pressed="false">楽曲・通知</button></nav><div id="settings-controls"></div>
+<div class="section copy-section"><button class="primary wide" id="copy">設定JSONをコピー</button><button id="show-json" class="secondary wide">JSONを表示</button><p class="hint">AVBで利用可能な設定項目のみコピーします。既存の設定を上書きせず、該当項目へ反映してください。</p><p id="copy-message" role="status" class="success"></p><textarea id="json" readonly hidden aria-label="AVB設定JSON" spellcheck="false"></textarea></div>
+</aside>
+<section class="panel preview"><div class="panel-top"><div><h2>OBS ライブプレビュー</h2><span class="small">透明ブラウザーソース</span></div><span id="preview-state" class="state">待機中</span></div>
+<div class="view-tools"><label>背景 <select id="background"><option value="checker">透過確認</option><option value="dark">暗い映像</option><option value="light">明るい映像</option><option value="scene">カラー映像</option></select></label><label>ソース幅 <input id="source-width" type="number" min="150" max="1920" step="1" value="480"> px</label><label>高さ <input id="source-height" type="number" min="240" max="1080" step="1" value="720"> px</label></div>
+<div class="measurement"><span>実表示幅</span><strong id="width-summary">300 → 350px</strong><span id="delta-summary">＋50px</span></div><div class="preview-stage" id="stage"><div id="frame" class="frame"><div id="scene" class="scene checker"><div id="overlay" class="avb-obs" aria-label="OBSプレビュー" role="log"></div></div></div><div class="stage-info" id="stage-info"></div></div>
+<div class="export-panel"><div><h3>PNG画像保存</h3><p class="hint">実寸の透過画像、または読み上げ対象の通常・強調比較を保存します。</p></div><div class="export-buttons"><button id="save-current" class="secondary">現在の表示 PNG</button><button id="save-compare" class="primary">通常・強調比較 PNG</button></div><p id="png-message" class="success" role="status"></p></div><div class="preview-foot"><span id="width-warning"></span><span>背景・ソースサイズは比較用（コピー対象外）</span></div>
+<div class="comparison"><div class="comparison-heading"><h3>横幅比較</h3><strong id="delta"></strong></div><div class="bar-row"><span>通常</span><div class="bar-track"><div class="width-bar normal" id="normal-bar"></div></div><strong id="normal-value"></strong></div><div class="bar-row"><span>強調</span><div class="bar-track"><div class="width-bar expanded" id="expanded-bar"></div></div><strong id="expanded-value"></strong></div><p class="hint" id="compare-note"></p></div>
+</section>
+<aside class="panel controls"><div class="panel-top"><h2>動作テスト</h2><span class="small">ダミー</span></div>
+<div class="section"><h3>コメント</h3><label for="comment-select" class="field-label">読み上げ対象</label><select id="comment-select"></select><div class="button-pair"><button class="primary" id="speak">▶ 開始</button><button class="secondary" id="end">■ 終了</button></div><button class="secondary wide" id="add-comment">＋ コメント追加</button><p class="hint">読み上げ状態のみを再現し、音声は再生しません。</p></div>
+<div class="section"><h3>楽曲情報</h3><div class="test-title" id="current-song">選曲待ち</div><button id="next-song" class="secondary wide">♫ 曲切替</button><p class="hint" id="song-hint"></p></div>
+<div class="section"><h3>配信イベント通知</h3><label class="field-label" for="event-type">イベント種別</label><select id="event-type"><option value="follow">フォロー</option><option value="subscribe">サブスク</option><option value="gift">ギフト</option><option value="raid">レイド</option><option value="bits">Bits</option></select><button id="trigger-event" class="secondary wide">テスト通知を実行</button><p class="hint" id="event-hint"></p></div>
+<div class="section"><h3>表示の管理</h3><div class="button-pair"><button id="clear" class="secondary">表示を消去</button><button id="stop" class="secondary">停止</button></div><button id="reload-sample" class="secondary wide">サンプルを再読込</button><p class="hint">停止すると全カードを消去します。サンプル再読込で再開できます。</p></div>
+<div class="section"><h3>シミュレーション履歴</h3><ul id="log" class="history" aria-live="polite"></ul></div>
+</aside>
+</div>
+<footer><p>仕様確認: 2026-12-25 · <a href="https://github.com/tobiishundei/AivisVoiceBridge/blob/main/docs/obs-setup.md" target="_blank" rel="noopener">OBS連携ガイド</a> · <a href="https://github.com/tobiishundei/AivisVoiceBridge/blob/main/settings/config.json.example" target="_blank" rel="noopener">設定定義</a> · <a href="https://github.com/tobiishundei/AivisVoiceBridge/tree/main/webui/templates" target="_blank" rel="noopener">描画テンプレート</a></p><p>Linuxファースト・ローカル処理。Twitch認証、外部API通信、実配信接続は行いません。楽曲・ユーザー・画像はすべて架空のテストデータです。PNGはブラウザー内で生成します。</p><p>Copyright © 2026 tobiishundei · <a href="https://github.com/tobiishundei/AivisVoiceBridge/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a></p></footer>
+</main><script id="avb-main">
+const standaloneShell="\u003c!DOCTYPE html>\n\u003c!--\nMIT License\n\nCopyright (c) 2026 tobiishundei\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n-->\n\u003chtml lang=\"ja\">\u003chead>\u003cmeta charset=\"utf-8\">\u003cmeta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\u003cmeta name=\"description\" content=\"AivisVoiceBridgeのOBSコメント表示を実際の設定範囲で試せる、ブラウザー内のシミュレーター\">\u003ctitle>AVB OBS Overlay Simulator\u003c/title>\u003cstyle>:root{color-scheme:dark;--bg:#0c121b;--panel:#131d29;--border:#293849;--muted:#a7b4c6;--text:#eef4fb;--mint:#64e4c5;--mint-dark:#112d2c;--input:#0e1723}*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,\"Noto Sans CJK JP\",\"Noto Sans JP\",sans-serif;font-size:16px;line-height:1.5;color:var(--text);background:var(--bg)}button,input,select,textarea{font:inherit}button,select,input{outline-offset:3px}button{cursor:pointer;font-weight:650;font-size:14px;border:1px solid transparent;border-radius:7px;padding:10px 12px;min-height:41px;transition:background .12s,border .12s}button:disabled{opacity:.42;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--mint)}a{color:var(--mint);text-decoration:none}a:hover{text-decoration:underline}.primary{color:#0b2825;background:var(--mint);border-color:var(--mint)}.primary:hover:not(:disabled){background:#a5f5e3}.secondary{color:var(--text);background:#1b2938;border-color:#35475c}.secondary:hover:not(:disabled){background:#273d51;border-color:#5d7a91}.wide{width:100%;margin-top:9px}.header{border-bottom:1px solid var(--border);background:#101925;padding:19px clamp(16px,3vw,40px);display:flex;align-items:center;justify-content:space-between;gap:18px}.brand{display:flex;gap:13px;align-items:center}.brandmark{width:46px;height:46px;display:flex;align-items:center;justify-content:center;gap:3px;background:#143431;border:1px solid #286e62;border-radius:12px}.brandmark i{width:4px;border-radius:4px;background:var(--mint);height:15px}.brandmark i:nth-child(2),.brandmark i:nth-child(4){height:25px}.brandmark i:nth-child(3){height:33px}h1,h2,h3,p{margin:0}h1{font-size:19px;font-weight:750;letter-spacing:.01em}.brand p{color:var(--muted);font-size:13px;margin-top:2px}.brand p span{color:var(--mint);font-weight:600}.header-right{display:flex;align-items:center;gap:20px;font-size:13px}.local{color:#a9dbc9;white-space:nowrap}.local-dot,.live i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--mint);margin-right:4px;box-shadow:0 0 9px #64e4c54d}main{max-width:1800px;margin:auto;padding:27px clamp(14px,2.7vw,40px) 12px}.intro{display:flex;align-items:end;justify-content:space-between;gap:15px;margin:0 0 22px}.intro h2{font-size:27px;line-height:1.25;letter-spacing:-.025em}.intro p{color:var(--muted);font-size:14px;margin-top:8px}.preset{display:flex;gap:8px;flex-wrap:wrap}.workspace{display:grid;grid-template-columns:minmax(270px,315px) minmax(390px,1fr) minmax(230px,270px);gap:16px;align-items:start}.panel{background:var(--panel);border:1px solid var(--border);border-radius:13px;min-width:0;overflow:hidden}.panel-top{padding:16px 17px;display:flex;gap:9px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);min-height:61px}.panel-top h2{font-size:17px}.small{font-size:12px;color:var(--muted)}.small.live{color:var(--mint);white-space:nowrap}.section{padding:16px 17px;border-bottom:1px solid var(--border)}.section:last-child{border-bottom:0}.section h3{font-size:14px;color:#d5dfed;font-weight:700;margin-bottom:12px}.field{margin-top:14px}.field:first-of-type{margin-top:0}.field-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:14px}.field-head label{color:#dce7f4}.field-head output{color:var(--mint);font-variant-numeric:tabular-nums;font-weight:700}.range-line{display:flex;align-items:center;gap:9px}input[type=range]{height:5px;accent-color:var(--mint);flex:1;min-width:0;cursor:pointer}input[type=number],select,textarea{color:var(--text);background:var(--input);border:1px solid #354659;border-radius:6px;padding:8px;min-width:0}select{width:100%;cursor:pointer;font-size:14px}input[type=number]{width:69px;padding:5px 6px;font-size:13px;font-variant-numeric:tabular-nums}.range-line input[type=number]{flex:none}.hint{font-size:12px;line-height:1.55;color:var(--muted);margin-top:8px}.switch{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;padding:8px 0;cursor:pointer}.switch input{appearance:none;position:relative;width:37px;height:21px;background:#33465a;border-radius:12px;border:1px solid #4a5c70;flex:none;cursor:pointer}.switch input:before{content:\"\";position:absolute;left:3px;top:3px;width:13px;height:13px;background:#d7e1ec;border-radius:100%;transition:transform .16s}.switch input:checked{background:#267d6c;border-color:var(--mint)}.switch input:checked:before{transform:translateX(16px);background:#effffb}.field-label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}.state{background:#1e3443;border:1px solid #36556b;color:#d3e7ff;font-size:12px;padding:5px 10px;border-radius:20px;white-space:nowrap}.state.active{background:#153e36;color:var(--mint);border-color:#2e7567}.view-tools{padding:12px 15px;display:flex;flex-wrap:wrap;gap:9px;align-items:center;border-bottom:1px solid var(--border);background:#101924}.view-tools label{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:5px}.view-tools select{width:auto;font-size:12px;max-width:130px;padding:6px}.view-tools input{width:64px}.preview-stage{position:relative;background:#0a1019;min-height:530px;display:flex;align-items:center;justify-content:center;padding:19px 14px 34px;overflow:hidden}.frame{position:relative;outline:1px solid #596f81;border-radius:2px;box-shadow:0 12px 40px #0006;overflow:hidden;flex:none}.scene{position:absolute;transform-origin:top left;overflow:hidden}.checker{background-color:#526271;background-image:conic-gradient(#647282 25%,#485665 0 50%,#647282 0 75%,#485665 0);background-size:32px 32px}.scene.dark{background:#242c37}.scene.light{background:#e4e9e9}.scene.scene-color{background:linear-gradient(145deg,#142e41,#38596d 40%,#7c5567 70%,#b18a65)}.stage-info{position:absolute;bottom:9px;color:#9eafc0;font-size:12px;left:15px;right:15px;text-align:center;font-variant-numeric:tabular-nums}.preview-foot{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);padding:10px 15px;border-top:1px solid var(--border)}#width-warning{color:#ffd28a}.comparison{padding:16px 17px;border-top:1px solid var(--border)}.comparison-heading{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:12px}.comparison h3{font-size:15px}.comparison-heading strong{color:var(--mint);font-size:14px}.bar-row{display:grid;grid-template-columns:40px 1fr 70px;gap:9px;align-items:center;font-size:13px;margin:8px 0}.bar-track{height:15px;border-radius:3px;background:#0d1621;overflow:hidden}.width-bar{height:100%;border-radius:3px;transition:width .2s}.width-bar.normal{background:#647d97}.width-bar.expanded{background:var(--mint)}.bar-row strong{text-align:right;font-variant-numeric:tabular-nums}.button-pair{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:9px}.test-title{font-size:13px;font-weight:650;padding:8px 10px;background:#0e1723;border:1px solid var(--border);border-radius:7px;color:#e1d7fa;overflow-wrap:anywhere}.history{list-style:none;margin:0;padding:0;font-size:12px;color:var(--muted);max-height:172px;overflow:auto}.history li{padding:7px 0;border-bottom:1px solid #253343}.history time{color:var(--mint);font-size:11px;margin-right:5px}.success{color:var(--mint);font-size:13px;margin-top:5px}.copy-section{background:#101924}.copy-section button:first-child{margin-top:0}#json{width:100%;height:248px;font-family:monospace;font-size:12px;margin-top:8px;resize:vertical}footer{font-size:12px;color:var(--muted);padding:23px 2px 15px;line-height:1.8}footer p+p{margin-top:6px}\n.avb-obs{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;padding:8px;overflow:hidden;font-family:system-ui,\"Noto Sans CJK JP\",sans-serif;--obs-bg:18,24,37;--obs-active-bg:13,49,50;--obs-ink:#f8fafc;--obs-name:#a5b4fc;--obs-accent:#5eead4;--obs-active-label:#99f6e4;--obs-line:rgba(203,213,225,.24);--obs-edge:rgba(148,163,184,.5);background:transparent;line-height:normal}\n.avb-obs[data-theme=light]{--obs-bg:248,250,252;--obs-active-bg:224,242,241;--obs-ink:#172033;--obs-name:#34527e;--obs-accent:#087f78;--obs-active-label:#095c57;--obs-line:rgba(51,65,85,.24);--obs-edge:rgba(51,65,85,.5)}\n.avb-obs[data-highlight=blue]{--obs-accent:#60a5fa;--obs-active-label:#bfdbfe;--obs-active-bg:23,49,82}.avb-obs[data-highlight=amber]{--obs-accent:#fbbf24;--obs-active-label:#fde68a;--obs-active-bg:65,45,16}.avb-obs[data-highlight=pink]{--obs-accent:#f472b6;--obs-active-label:#fbcfe8;--obs-active-bg:65,26,52}\n.avb-obs[data-theme=light][data-highlight=blue]{--obs-accent:#2563eb;--obs-active-label:#1d4ed8;--obs-active-bg:219,234,254}.avb-obs[data-theme=light][data-highlight=amber]{--obs-accent:#b45309;--obs-active-label:#92400e;--obs-active-bg:254,243,199}.avb-obs[data-theme=light][data-highlight=pink]{--obs-accent:#be185d;--obs-active-label:#9d174d;--obs-active-bg:252,231,243}\n.obs-card{flex-shrink:0;min-width:0;background:rgba(var(--obs-bg),var(--obs-alpha));border:1px solid var(--obs-line);border-left:4px solid var(--obs-edge);border-radius:12px;padding:9px 12px;color:var(--obs-ink);box-shadow:0 3px 14px rgba(0,0,0,.25);overflow:hidden;max-height:100%}.obs-card:first-child{margin-top:auto}.obs-card.active{background:rgba(var(--obs-active-bg),var(--obs-active-alpha));border-color:var(--obs-accent);border-left-color:var(--obs-accent)}.obs-card-head{font-weight:700;font-size:calc(var(--obs-font)*.76);line-height:1.25;display:flex;align-items:center;gap:8px;margin-bottom:4px}.obs-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;color:var(--obs-name)}.obs-playing{margin-left:auto;white-space:nowrap;color:var(--obs-active-label);font-size:calc(var(--obs-font)*.62)}.obs-message{font-size:var(--obs-font);line-height:1.35;overflow-wrap:anywhere;white-space:pre-wrap;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}.obs-music{border-left-color:#d8b4fe}.obs-music-label{font-size:calc(var(--obs-font)*.7);color:#d8b4fe;font-weight:700;margin-bottom:4px}.avb-obs[data-theme=light] .obs-music{border-left-color:#7e22ce}.avb-obs[data-theme=light] .obs-music-label{color:#7e22ce}.obs-music-title{font-weight:650}.obs-music-detail{font-size:calc(var(--obs-font)*.8);line-height:1.35;opacity:.85;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.obs-music-body{display:flex;gap:10px;align-items:center}.obs-music-art{width:clamp(48px,calc(var(--obs-font)*3.5),112px);aspect-ratio:1;border-radius:5px;flex-shrink:0;background:radial-gradient(circle at 48% 50%,#d5c3ab 0 5%,#17172c 6% 12%,#a89caa 13% 14%,#232433 15% 42%,#857d86 44% 46%,#272837 47%);box-shadow:inset 0 0 0 3px #dbcfb54d}.obs-music-art.a1{background:linear-gradient(150deg,#f4cf9f 20%,#ffe4b0 25%,#497fa3 26% 55%,#193e61 56%)}.obs-music-art.a2{background:radial-gradient(circle at 32% 28%,#b4e0a3 0 13%,transparent 14%),linear-gradient(115deg,#1b4b39,#73a97b,#183e40)}.obs-music-art.a3{background:repeating-linear-gradient(125deg,#edbb79 0 8px,#7b4e37 9px 15px,#1d3045 16px 25px)}.obs-music-text{flex:1;min-width:0}.avb-obs[data-width-mode=expand] .obs-card{align-self:flex-start;width:min(100%,var(--obs-normal-width));transition:width var(--obs-width-transition) ease}.avb-obs[data-width-mode=expand][data-alignment=right] .obs-card{align-self:flex-end}.avb-obs[data-width-mode=expand] .obs-card.expanded{width:min(100%,var(--obs-expanded-width))}.obs-music.emphasis{border-color:#d8b4fe}.obs-alert{border-left-color:#fbbf24}.obs-alert.emphasis{border-color:#fbbf24;background:rgba(65,45,16,var(--obs-active-alpha))}.obs-alert-label{font-weight:700;color:#fbbf24;font-size:calc(var(--obs-font)*.76);margin-bottom:4px}.obs-alert-name{font-weight:650}.avb-obs[data-theme=light] .obs-music.emphasis{border-color:#7e22ce}.avb-obs[data-theme=light] .obs-alert{border-left-color:#b45309}.avb-obs[data-theme=light] .obs-alert.emphasis{border-color:#b45309;background:rgba(254,243,199,var(--obs-active-alpha))}.avb-obs[data-theme=light] .obs-alert-label{color:#92400e}\n@media(prefers-reduced-motion:reduce){*{transition:none!important}}@media(min-width:1450px){.preview-stage{min-height:650px}}@media(max-width:1090px){.workspace{grid-template-columns:minmax(265px,315px) minmax(350px,1fr)}.controls{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr)}.controls .panel-top{grid-column:1/-1}.controls .section{border-right:1px solid var(--border)}}@media(max-width:700px){.header{align-items:start;padding:14px}.header-right{flex-direction:column;align-items:end;gap:6px}.local{font-size:11px}.brandmark{width:38px;height:38px}.brand h1{font-size:15px}.intro{align-items:start;flex-direction:column}.intro h2{font-size:23px}.workspace{display:flex;flex-direction:column}.workspace>.panel{width:100%}.preview{order:0}.controls{order:1;display:block}.settings{order:2}.preview-stage{min-height:470px}.intro p{font-size:13px}.controls .section{border-right:0}}\n.settings-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:8px;background:#0e1723;border-bottom:1px solid var(--border)}.settings-tabs button{padding:8px 3px;font-size:12px;color:#b6c3d4;background:transparent;border-color:transparent;min-height:36px;white-space:nowrap}.settings-tabs button.active{background:#25443f;color:var(--mint);border-color:#376c61}.measurement{display:flex;gap:11px;align-items:center;padding:7px 15px;background:#101d29;border-bottom:1px solid var(--border);font-size:12px;color:var(--muted)}.measurement strong{color:#e5effb;font-size:14px;font-variant-numeric:tabular-nums}.measurement span:last-child{margin-left:auto;color:var(--mint);font-weight:700;font-variant-numeric:tabular-nums}.settings .field{margin-top:11px}.settings .field:first-of-type{margin-top:0}.settings .section{padding-top:14px;padding-bottom:14px}.settings .field-head{margin-bottom:4px}[hidden]{display:none!important}@media(min-width:1091px){.preview{position:sticky;top:9px}}@media(max-width:700px){.settings{order:1}.controls{order:2}.header-right a{font-size:12px}}\n.header-right .mini{padding:5px 10px;min-height:32px;font-size:12px}.export-panel{padding:13px 15px;border-top:1px solid var(--border);background:#101924}.export-panel h3{font-size:14px;font-weight:700}.export-panel .hint{margin:3px 0 9px}.export-buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px}.export-buttons button{font-size:13px}.export-panel .success:empty{display:none}.obs-music-art{background:none!important;object-fit:cover;box-shadow:none!important;display:block}.png-error{color:#ffd28a!important}\n@media(max-width:700px){.brand p{font-size:11px}.header-right .mini{font-size:10px;white-space:nowrap}}\n\u003c/style>\u003c/head>\n\u003cbody>\n\u003cheader class=\"header\">\u003cdiv class=\"brand\">\u003cspan class=\"brandmark\" aria-hidden=\"true\">\u003ci>\u003c/i>\u003ci>\u003c/i>\u003ci>\u003c/i>\u003ci>\u003c/i>\u003ci>\u003c/i>\u003c/span>\u003cdiv>\u003ch1>AVB OBS 表示シミュレーター\u003c/h1>\u003cp>AivisVoiceBridge \u003cspan>v1.11.1\u003c/span> 対応 · Overlay Simulator v1.0.0\u003c/p>\u003c/div>\u003c/div>\u003cdiv class=\"header-right\">\u003cspan class=\"local\">\u003cspan class=\"local-dot\">\u003c/span> ブラウザー内処理\u003c/span>\u003ca href=\"https://github.com/tobiishundei/AivisVoiceBridge\" target=\"_blank\" rel=\"noopener\">GitHub\u003c/a>\u003cbutton id=\"download-html\" class=\"secondary mini\">HTML保存\u003c/button>\u003c/div>\u003c/header>\n\u003cmain>\n\u003cdiv class=\"intro\">\u003cdiv>\u003ch2>配信前に、表示を試す。\u003c/h2>\u003cp>コメント・楽曲・イベントの表示を設定し、ダミーデータで強調演出を確認できます。\u003c/p>\u003c/div>\u003cdiv class=\"preset\">\u003cbutton id=\"demo\" class=\"secondary\">デモプリセット\u003c/button>\u003cbutton id=\"defaults\" class=\"secondary\">AVB初期値に戻す\u003c/button>\u003cbutton id=\"quick-copy\" class=\"primary\">設定値をコピー\u003c/button>\u003c/div>\u003c/div>\n\u003cdiv class=\"workspace\">\n\u003caside class=\"panel settings\">\u003cdiv class=\"panel-top\">\u003ch2>表示設定\u003c/h2>\u003cspan class=\"small live\">\u003ci>\u003c/i> 即時反映\u003c/span>\u003c/div>\n\u003cnav class=\"settings-tabs\" aria-label=\"設定カテゴリ\">\u003cbutton id=\"tab-width\" class=\"active\" aria-pressed=\"true\">横幅・強調\u003c/button>\u003cbutton id=\"tab-general\" aria-pressed=\"false\">デザイン\u003c/button>\u003cbutton id=\"tab-media\" aria-pressed=\"false\">楽曲・通知\u003c/button>\u003c/nav>\u003cdiv id=\"settings-controls\">\u003c/div>\n\u003cdiv class=\"section copy-section\">\u003cbutton class=\"primary wide\" id=\"copy\">設定JSONをコピー\u003c/button>\u003cbutton id=\"show-json\" class=\"secondary wide\">JSONを表示\u003c/button>\u003cp class=\"hint\">AVBで利用可能な設定項目のみコピーします。既存の設定を上書きせず、該当項目へ反映してください。\u003c/p>\u003cp id=\"copy-message\" role=\"status\" class=\"success\">\u003c/p>\u003ctextarea id=\"json\" readonly hidden aria-label=\"AVB設定JSON\" spellcheck=\"false\">\u003c/textarea>\u003c/div>\n\u003c/aside>\n\u003csection class=\"panel preview\">\u003cdiv class=\"panel-top\">\u003cdiv>\u003ch2>OBS ライブプレビュー\u003c/h2>\u003cspan class=\"small\">透明ブラウザーソース\u003c/span>\u003c/div>\u003cspan id=\"preview-state\" class=\"state\">待機中\u003c/span>\u003c/div>\n\u003cdiv class=\"view-tools\">\u003clabel>背景 \u003cselect id=\"background\">\u003coption value=\"checker\">透過確認\u003c/option>\u003coption value=\"dark\">暗い映像\u003c/option>\u003coption value=\"light\">明るい映像\u003c/option>\u003coption value=\"scene\">カラー映像\u003c/option>\u003c/select>\u003c/label>\u003clabel>ソース幅 \u003cinput id=\"source-width\" type=\"number\" min=\"150\" max=\"1920\" step=\"1\" value=\"480\"> px\u003c/label>\u003clabel>高さ \u003cinput id=\"source-height\" type=\"number\" min=\"240\" max=\"1080\" step=\"1\" value=\"720\"> px\u003c/label>\u003c/div>\n\u003cdiv class=\"measurement\">\u003cspan>実表示幅\u003c/span>\u003cstrong id=\"width-summary\">300 → 350px\u003c/strong>\u003cspan id=\"delta-summary\">＋50px\u003c/span>\u003c/div>\u003cdiv class=\"preview-stage\" id=\"stage\">\u003cdiv id=\"frame\" class=\"frame\">\u003cdiv id=\"scene\" class=\"scene checker\">\u003cdiv id=\"overlay\" class=\"avb-obs\" aria-label=\"OBSプレビュー\" role=\"log\">\u003c/div>\u003c/div>\u003c/div>\u003cdiv class=\"stage-info\" id=\"stage-info\">\u003c/div>\u003c/div>\n\u003cdiv class=\"export-panel\">\u003cdiv>\u003ch3>PNG画像保存\u003c/h3>\u003cp class=\"hint\">実寸の透過画像、または読み上げ対象の通常・強調比較を保存します。\u003c/p>\u003c/div>\u003cdiv class=\"export-buttons\">\u003cbutton id=\"save-current\" class=\"secondary\">現在の表示 PNG\u003c/button>\u003cbutton id=\"save-compare\" class=\"primary\">通常・強調比較 PNG\u003c/button>\u003c/div>\u003cp id=\"png-message\" class=\"success\" role=\"status\">\u003c/p>\u003c/div>\u003cdiv class=\"preview-foot\">\u003cspan id=\"width-warning\">\u003c/span>\u003cspan>背景・ソースサイズは比較用（コピー対象外）\u003c/span>\u003c/div>\n\u003cdiv class=\"comparison\">\u003cdiv class=\"comparison-heading\">\u003ch3>横幅比較\u003c/h3>\u003cstrong id=\"delta\">\u003c/strong>\u003c/div>\u003cdiv class=\"bar-row\">\u003cspan>通常\u003c/span>\u003cdiv class=\"bar-track\">\u003cdiv class=\"width-bar normal\" id=\"normal-bar\">\u003c/div>\u003c/div>\u003cstrong id=\"normal-value\">\u003c/strong>\u003c/div>\u003cdiv class=\"bar-row\">\u003cspan>強調\u003c/span>\u003cdiv class=\"bar-track\">\u003cdiv class=\"width-bar expanded\" id=\"expanded-bar\">\u003c/div>\u003c/div>\u003cstrong id=\"expanded-value\">\u003c/strong>\u003c/div>\u003cp class=\"hint\" id=\"compare-note\">\u003c/p>\u003c/div>\n\u003c/section>\n\u003caside class=\"panel controls\">\u003cdiv class=\"panel-top\">\u003ch2>動作テスト\u003c/h2>\u003cspan class=\"small\">ダミー\u003c/span>\u003c/div>\n\u003cdiv class=\"section\">\u003ch3>コメント\u003c/h3>\u003clabel for=\"comment-select\" class=\"field-label\">読み上げ対象\u003c/label>\u003cselect id=\"comment-select\">\u003c/select>\u003cdiv class=\"button-pair\">\u003cbutton class=\"primary\" id=\"speak\">▶ 開始\u003c/button>\u003cbutton class=\"secondary\" id=\"end\">■ 終了\u003c/button>\u003c/div>\u003cbutton class=\"secondary wide\" id=\"add-comment\">＋ コメント追加\u003c/button>\u003cp class=\"hint\">読み上げ状態のみを再現し、音声は再生しません。\u003c/p>\u003c/div>\n\u003cdiv class=\"section\">\u003ch3>楽曲情報\u003c/h3>\u003cdiv class=\"test-title\" id=\"current-song\">選曲待ち\u003c/div>\u003cbutton id=\"next-song\" class=\"secondary wide\">♫ 曲切替\u003c/button>\u003cp class=\"hint\" id=\"song-hint\">\u003c/p>\u003c/div>\n\u003cdiv class=\"section\">\u003ch3>配信イベント通知\u003c/h3>\u003clabel class=\"field-label\" for=\"event-type\">イベント種別\u003c/label>\u003cselect id=\"event-type\">\u003coption value=\"follow\">フォロー\u003c/option>\u003coption value=\"subscribe\">サブスク\u003c/option>\u003coption value=\"gift\">ギフト\u003c/option>\u003coption value=\"raid\">レイド\u003c/option>\u003coption value=\"bits\">Bits\u003c/option>\u003c/select>\u003cbutton id=\"trigger-event\" class=\"secondary wide\">テスト通知を実行\u003c/button>\u003cp class=\"hint\" id=\"event-hint\">\u003c/p>\u003c/div>\n\u003cdiv class=\"section\">\u003ch3>表示の管理\u003c/h3>\u003cdiv class=\"button-pair\">\u003cbutton id=\"clear\" class=\"secondary\">表示を消去\u003c/button>\u003cbutton id=\"stop\" class=\"secondary\">停止\u003c/button>\u003c/div>\u003cbutton id=\"reload-sample\" class=\"secondary wide\">サンプルを再読込\u003c/button>\u003cp class=\"hint\">停止すると全カードを消去します。サンプル再読込で再開できます。\u003c/p>\u003c/div>\n\u003cdiv class=\"section\">\u003ch3>シミュレーション履歴\u003c/h3>\u003cul id=\"log\" class=\"history\" aria-live=\"polite\">\u003c/ul>\u003c/div>\n\u003c/aside>\n\u003c/div>\n\u003cfooter>\u003cp>仕様確認: 2026-12-25 · \u003ca href=\"https://github.com/tobiishundei/AivisVoiceBridge/blob/main/docs/obs-setup.md\" target=\"_blank\" rel=\"noopener\">OBS連携ガイド\u003c/a> · \u003ca href=\"https://github.com/tobiishundei/AivisVoiceBridge/blob/main/settings/config.json.example\" target=\"_blank\" rel=\"noopener\">設定定義\u003c/a> · \u003ca href=\"https://github.com/tobiishundei/AivisVoiceBridge/tree/main/webui/templates\" target=\"_blank\" rel=\"noopener\">描画テンプレート\u003c/a>\u003c/p>\u003cp>Linuxファースト・ローカル処理。Twitch認証、外部API通信、実配信接続は行いません。楽曲・ユーザー・画像はすべて架空のテストデータです。PNGはブラウザー内で生成します。\u003c/p>\u003cp>Copyright © 2026 tobiishundei · \u003ca href=\"https://github.com/tobiishundei/AivisVoiceBridge/blob/main/LICENSE\" target=\"_blank\" rel=\"noopener\">MIT License\u003c/a>\u003c/p>\u003c/footer>\n\u003c/main>\u003c!--AVB_INLINE_SCRIPT-->\u003c/body>\u003c/html>\n";
+const standaloneSource=standaloneShell.replace("<!--AVB_INLINE_SCRIPT-->",()=>'<script id="avb-main">'+document.currentScript.textContent+'</'+'script>');
+// Confirmed against AVB main, v1.11.1: config.json.example, OBS setup guide,
+// _obs_card_script.html and _obs_card_style.html, 2026-12-25.
+const DEFAULTS = Object.freeze({
+ max_comments:6,duration:120,font_size:21,opacity:90,theme:'dark',highlight:'teal',
+ width_mode:'full',normal_width:300,expanded_width:350,alignment:'left',
+ transition_ms:250,music_emphasis_seconds:4,alert_emphasis_seconds:6,
+ obs_enabled:false,artwork_enabled:false,display:true
+});
+const DEMO = Object.freeze({...DEFAULTS,width_mode:'expand',obs_enabled:true,artwork_enabled:true});
+const RANGES = {
+ max_comments:[1,12],duration:[0,600],font_size:[16,40],opacity:[0,100],
+ normal_width:[150,1200],expanded_width:[150,1200],transition_ms:[0,1000],
+ music_emphasis_seconds:[1,15],alert_emphasis_seconds:[1,30]
+};
+const OPTIONS = {theme:['dark','light'],highlight:['teal','blue','amber','pink'],width_mode:['full','expand'],alignment:['left','right']};
+function normalized(input={}){
+ const result={...DEFAULTS};
+ for (const [key,[min,max]] of Object.entries(RANGES)) {
+  const v=Number(input[key]); if(input[key]!==undefined && input[key]!=='' && Number.isFinite(v)) result[key]=Math.min(max,Math.max(min,Math.round(v)));
+ }
+ for(const [key,options] of Object.entries(OPTIONS)) if(options.includes(input[key])) result[key]=input[key];
+ for(const key of ['obs_enabled','artwork_enabled','display']) if(typeof input[key]==='boolean') result[key]=input[key];
+ result.expanded_width=Math.max(result.normal_width,result.expanded_width);
+ return result;
+}
+function exportSettings(input){
+ const s=normalized(input);
+ const {obs_enabled,artwork_enabled,display,...obs_overlay}=s;
+ return {obs_overlay,music:{obs_enabled,artwork_enabled},alerts:{display}};
+}
+const COMMENTS=[
+ {name:'blue_note',text:'こんばんは！今日もよろしくお願いします。',color:'#a5b4fc'},
+ {name:'linux_penguin',text:'読み上げと表示が同期していていいですね！',color:'#67e8f9'},
+ {name:'coffee_time',text:'この配信、ゆっくり楽しみたいです。',color:'#fdba74'},
+ {name:'jazz_listener',text:'いい雰囲気ですね。作業のお供にしています。',color:'#c4b5fd'},
+ {name:'mint_leaf',text:'初見です！こんばんは 👋',color:'#86efac'},
+ {name:'pixel_cat',text:'配信お疲れさまです！',color:'#f9a8d4'}
+];
+const SONGS=[
+ {title:'Midnight Walk',artist:'The Lantern Trio',album:'Quiet Streets',art:0},
+ {title:'Morning Light',artist:'Harbor Quartet',album:'Blue Horizon',art:1},
+ {title:'After the Rain',artist:'Moss & Keys',album:'Small Hours',art:2},
+ {title:'Evening Sketch',artist:'Amber Junction',album:'City Notes',art:3}
+];
+const EVENTS={
+ follow:{label:'フォロー',name:'new_listener',text:'フォローありがとうございます！'},
+ subscribe:{label:'サブスク',name:'coffee_time',text:'サブスクありがとうございます！'},
+ gift:{label:'ギフト',name:'jazz_listener',text:'5件のギフトありがとうございます！'},
+ raid:{label:'レイド',name:'friendly_stream',text:'12人のレイドありがとうございます！'},
+ bits:{label:'Bits',name:'linux_penguin',text:'100 Bits ありがとうございます！'}
+};
+function visibleRows(rows, activeId, s, now=Date.now()){
+ const alive=rows.filter(r=>r.id===activeId||s.duration===0||now-r.created<s.duration*1000).filter(r=>r.kind==='music'?s.obs_enabled:r.kind==='alert'?s.display:true);
+ const last=alive.slice(-s.max_comments), active=alive.find(r=>r.id===activeId);
+ if(active&&!last.includes(active)) return [active,...(s.max_comments>1?last.slice(-(s.max_comments-1)):[])];
+ return last;
+}
+function emphasize(row,activeId,s,now=Date.now()){
+ if(row.id===activeId)return true;
+ if(row.kind==='music')return now-row.created<s.music_emphasis_seconds*1000;
+ if(row.kind==='alert')return now-row.created<s.alert_emphasis_seconds*1000;
+ return false;
+}
+function actualWidths(s,sourceWidth){
+ const available=Math.max(0,sourceWidth-16);
+ return s.width_mode==='full'?[available,available]:[Math.min(s.normal_width,available),Math.min(s.expanded_width,available)];
+}
+
+// Browser-local PNG rendering from the displayed card geometry. No screenshots,
+// third-party libraries, remote images, external fonts, or network access.
+const artCache=new Map();
+function albumArt(index){
+ const i=(Number(index)||0)%4;if(artCache.has(i))return artCache.get(i);
+ const c=document.createElement('canvas');c.width=c.height=240;const x=c.getContext('2d');
+ const rect=(color,l,t,w,h)=>{x.fillStyle=color;x.fillRect(l,t,w,h);};
+ const circle=(color,cx,cy,r)=>{x.fillStyle=color;x.beginPath();x.arc(cx,cy,r,0,Math.PI*2);x.fill();};
+ if(i===0){
+  rect('#29263b',0,0,240,240);circle('#101727',120,120,99);circle('#77718a',120,120,96);circle('#22273a',120,120,92);
+  for(let r=35;r<90;r+=9){x.strokeStyle='#434454';x.lineWidth=1.2;x.beginPath();x.arc(120,120,r,0,Math.PI*2);x.stroke();}
+  circle('#b6a1be',120,120,29);circle('#212332',120,120,9);circle('#d3bd9d',120,120,4);
+ }else if(i===1){
+  rect('#e8c9a0',0,0,240,240);circle('#ffe6ae',155,66,34);
+  for(const [color,points] of [['#567e96',[[0,123],[120,76],[240,137],[240,240],[0,240]]],['#224664',[[0,163],[75,133],[163,174],[240,129],[240,240],[0,240]]],['#142e4a',[[0,211],[128,156],[240,208],[240,240],[0,240]]]]){x.fillStyle=color;x.beginPath();points.forEach(([a,b],n)=>n?x.lineTo(a,b):x.moveTo(a,b));x.closePath();x.fill();}
+ }else if(i===2){
+  const g=x.createLinearGradient(0,0,240,240);g.addColorStop(0,'#1b4b39');g.addColorStop(.55,'#73a97b');g.addColorStop(1,'#183e40');x.fillStyle=g;x.fillRect(0,0,240,240);
+  circle('#b4e0a3',76,65,34);x.lineWidth=4;x.strokeStyle='#dae6c2';for(let a=0;a<8;a++){x.beginPath();x.moveTo(18+a*30,240);x.lineTo(115+a*10,112);x.stroke();}
+ }else{
+  rect('#23384d',0,0,240,240);x.save();x.translate(120,120);x.rotate(-Math.PI/4);for(let a=-320;a<320;a+=47){rect('#e0a969',a,-320,13,650);rect('#82513d',a+14,-320,17,650);}x.restore();
+ }
+ x.strokeStyle='#e5ddc95c';x.lineWidth=4;x.strokeRect(8,8,224,224);artCache.set(i,c);return c;
+}
+function canvas(w,h){const c=document.createElement('canvas');c.width=Math.max(1,Math.ceil(w));c.height=Math.max(1,Math.ceil(h));return c;}
+function frameGeometry(container){
+ const bounds=container.getBoundingClientRect();
+ const sx=bounds.width/container.offsetWidth||1,sy=bounds.height/container.offsetHeight||1;
+ return node=>{const r=node.getBoundingClientRect();return {x:(r.left-bounds.left)/sx,y:(r.top-bounds.top)/sy,w:r.width/sx,h:r.height/sy};};
+}
+function rounded(ctx,x,y,w,h,r){
+ const radius=Math.min(Math.max(0,r),w/2,h/2);
+ ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x,y,w,h,radius);
+ else {ctx.moveTo(x+radius,y);ctx.arcTo(x+w,y,x+w,y+h,radius);ctx.arcTo(x+w,y+h,x,y+h,radius);ctx.arcTo(x,y+h,x,y,radius);ctx.arcTo(x,y,x+w,y,radius);ctx.closePath();}
+}
+function drawTextNode(ctx,node,geo){
+ const style=getComputedStyle(node),bounds=geo(node);
+ if(bounds.w<=0||bounds.h<=0||!node.textContent)return;
+ ctx.save();ctx.beginPath();ctx.rect(bounds.x,bounds.y,bounds.w,bounds.h);ctx.clip();
+ ctx.fillStyle=style.color;ctx.globalAlpha=Number(style.opacity)||0;
+ ctx.font=[style.fontStyle,style.fontWeight,style.fontSize,style.fontFamily].join(' ');ctx.textBaseline='top';
+ // DOM line breaks are authoritative, including Japanese line breaking.
+ const text=node.firstChild;if(!text||text.nodeType!==Node.TEXT_NODE){ctx.restore();return;}
+ const raw=text.textContent,lines=[];
+ const segments=typeof Intl.Segmenter==='function'?[...new Intl.Segmenter('ja',{granularity:'grapheme'}).segment(raw)].map(s=>[s.segment,s.index]):(()=>{let offset=0;return [...raw].map(s=>{const a=[s,offset];offset+=s.length;return a;});})();
+ const origin=node.getBoundingClientRect(),sx=origin.width/bounds.w||1,sy=origin.height/bounds.h||1;
+ const range=document.createRange();
+ for(const [part,index] of segments){
+  if(part==='\n')continue;range.setStart(text,index);range.setEnd(text,index+part.length);const r=range.getBoundingClientRect();
+  if(!r.height)continue;const y=bounds.y+(r.top-origin.top)/sy,px=bounds.x+(r.left-origin.left)/sx;
+  const last=lines.at(-1);if(last&&Math.abs(last.y-y)<1){last.text+=part;}else lines.push({text:part,x:px,y});
+ }
+ const visible=lines.filter(l=>l.y<bounds.y+bounds.h-1&&l.y>=bounds.y-parseFloat(style.fontSize)*.5);
+ const isTruncated=visible.length<lines.length||node.scrollWidth>node.clientWidth+1;
+ visible.forEach((line,i)=>{
+  let t=line.text;const maxWidth=bounds.x+bounds.w-line.x;
+  if(i===visible.length-1&&isTruncated&&(style.textOverflow==='ellipsis'||style.webkitLineClamp!=='none')){
+    const chars=[...t];while(chars.length&&ctx.measureText(chars.join('')+'…').width>maxWidth)chars.pop();t=chars.join('')+'…';
+  }
+  // Canvas and DOM glyph rectangles both use CSS pixels; baseline may vary slightly by browser/font.
+  ctx.fillText(t,line.x,line.y+Math.max(0,parseFloat(style.fontSize)*.04));
+ });
+ range.detach?.();ctx.restore();
+}
+function paintCard(ctx,card,geo){
+ const r=geo(card),style=getComputedStyle(card),radius=parseFloat(style.borderTopLeftRadius)||0;
+ const bw=parseFloat(style.borderTopWidth)||1,lw=parseFloat(style.borderLeftWidth)||4;
+ ctx.save();
+ // Rounded clipping, tinted backdrop and edge follow the OBS CSS exactly in logical pixels.
+ ctx.shadowColor='rgba(0,0,0,.25)';ctx.shadowBlur=14;ctx.shadowOffsetY=3;ctx.fillStyle=style.backgroundColor;
+ rounded(ctx,r.x,r.y,r.w,r.h,radius);ctx.fill();ctx.shadowColor='transparent';
+ ctx.strokeStyle=style.borderTopColor;ctx.lineWidth=bw;rounded(ctx,r.x+bw/2,r.y+bw/2,r.w-bw,r.h-bw,Math.max(0,radius-bw/2));ctx.stroke();
+ rounded(ctx,r.x,r.y,r.w,r.h,radius);ctx.clip();
+ ctx.fillStyle=style.borderLeftColor;ctx.fillRect(r.x,r.y,lw,r.h);
+ for(const image of card.querySelectorAll('.obs-music-art')){
+   const p=geo(image);ctx.save();rounded(ctx,p.x,p.y,p.w,p.h,5);ctx.clip();ctx.drawImage(albumArt(Number(image.dataset.art)),p.x,p.y,p.w,p.h);ctx.restore();
+ }
+ for(const node of card.querySelectorAll('.obs-name,.obs-playing,.obs-message,.obs-music-label,.obs-music-detail,.obs-alert-label'))drawTextNode(ctx,node,geo);
+ ctx.restore();
+}
+function currentPNG(){
+ const out=canvas(sourceWidth,sourceHeight),ctx=out.getContext('2d'),geo=frameGeometry(overlay);
+ for(const card of overlay.querySelectorAll('.obs-card'))paintCard(ctx,card,geo);
+ return out;
+}
+function temporaryCard(row,playing){
+ const root=overlay.cloneNode(false);root.removeAttribute('id');root.removeAttribute('role');root.setAttribute('aria-hidden','true');
+ Object.assign(root.style,{position:'fixed',inset:'auto',left:'-20000px',top:'0px',width:sourceWidth+'px',height:'auto',maxHeight:'none',visibility:'hidden'});
+ const card=drawCard(row,null,playing,playing);card.style.transition='none';card.style.marginTop='0';if(playing)card.classList.add('expanded');
+ root.append(card);document.body.append(root);return {root,card};
+}
+function paintBackground(ctx,x,y,w,h,mode){
+ if(mode==='checker'){ctx.fillStyle='#485665';ctx.fillRect(x,y,w,h);ctx.fillStyle='#647282';const size=16;for(let a=0;a<w;a+=size)for(let b=0;b<h;b+=size)if((a/size+b/size)%2===0)ctx.fillRect(x+a,y+b,Math.min(size,w-a),Math.min(size,h-b));}
+ else if(mode==='dark'||mode==='light'){ctx.fillStyle=mode==='dark'?'#242c37':'#e4e9e9';ctx.fillRect(x,y,w,h);}
+ else {const g=ctx.createLinearGradient(x,y,x+w,y+h);g.addColorStop(0,'#142e41');g.addColorStop(.4,'#38596d');g.addColorStop(.7,'#7c5567');g.addColorStop(1,'#b18a65');ctx.fillStyle=g;ctx.fillRect(x,y,w,h);}
+}
+function comparisonPNG(){
+ const selected=rows.find(r=>r.id===$('comment-select').value&&r.kind==='comment');
+ const row=selected||{...COMMENTS[0],id:'comparison-sample',kind:'comment',created:Date.now()};
+ const normal=temporaryCard(row,false),expanded=temporaryCard(row,true);
+ try{
+  const entries=[normal,expanded].map(({root,card})=>({root,card,geometry:frameGeometry(root),width:card.getBoundingClientRect().width,height:card.getBoundingClientRect().height}));
+  const [normalWidth,expandedWidth]=actualWidths(settings,sourceWidth);
+  const pad=28,gap=16,cell=Math.max(normalWidth,expandedWidth,260)+24,cardH=Math.max(...entries.map(e=>e.height)),cellH=cardH+36;
+  const out=canvas(pad*2+gap+cell*2,120+cellH+pad),ctx=out.getContext('2d');
+  ctx.fillStyle='#101924';ctx.fillRect(0,0,out.width,out.height);
+  ctx.textBaseline='top';ctx.font='700 20px system-ui,sans-serif';ctx.fillStyle='#eef4fb';ctx.fillText('AVB OBS · 読み上げ表示の比較',pad,20);
+  ctx.font='13px system-ui,sans-serif';ctx.fillStyle='#a7b4c6';ctx.fillText('通常・強調時の実表示幅（OBSソース '+sourceWidth+'px）',pad,52);
+  ctx.font='700 15px system-ui,sans-serif';
+  for(const [i,entry] of entries.entries()){
+   const x=pad+i*(cell+gap),y=110,measured=i?expandedWidth:normalWidth;
+   ctx.fillStyle=i?'#64e4c5':'#eef4fb';ctx.fillText((i?'強調時':'通常時')+'  '+measured+'px'+(i?'（＋'+(expandedWidth-normalWidth)+'px）':''),x,86);
+   ctx.save();ctx.beginPath();ctx.rect(x,y,cell,cellH);ctx.clip();
+   paintBackground(ctx,x,y,cell,cellH,$('background').value);
+   const cardRect=entry.geometry(entry.card);
+   const targetX=x+(settings.alignment==='right'&&settings.width_mode==='expand'?cell-12-cardRect.w:12),targetY=y+18;
+   const translated=node=>{const r=entry.geometry(node);return {...r,x:r.x-cardRect.x+targetX,y:r.y-cardRect.y+targetY};};
+   paintCard(ctx,entry.card,translated);ctx.restore();
+  }
+  return out;
+ }finally{normal.root.remove();expanded.root.remove();}
+}
+function saveBlob(blob,name){
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+function pngStatus(message,error=false){const e=$('png-message');e.textContent=message;e.classList.toggle('png-error',error);}
+async function exportPNG(kind){
+ const button=kind==='current'?$('save-current'):$('save-compare');button.disabled=true;
+ try{
+  if(kind==='current'&&!overlay.querySelector('.obs-card')){pngStatus('表示されているカードがありません。先にサンプルを読み込んでください。',true);return;}
+  const png=kind==='current'?currentPNG():comparisonPNG();
+  const blob=await new Promise(resolve=>png.toBlob(resolve,'image/png'));if(!blob)throw new Error('PNG generation failed');
+  const name='avb-obs-'+(kind==='current'?'overlay':'comparison')+'-'+png.width+'x'+png.height+'.png';saveBlob(blob,name);
+  pngStatus(name+' を生成しました（'+png.width+' × '+png.height+' px）。');
+ }catch(err){console.error('PNG generation:',err);pngStatus('PNGを生成できませんでした。別のブラウザーでお試しください。',true);}
+ finally{button.disabled=false;}
+}
+
+const $=id=>document.getElementById(id);
+let settings=normalized(DEMO),rows=[],activeId=null,running=true,serial=0,commentIndex=0,songIndex=-1,history=[];
+let sourceWidth=480,sourceHeight=720;
+const fields=new Map(), overlay=$('overlay');
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;};
+function section(title) {const s=el('div','section');s.append(el('h3','',title));$('settings-controls').append(s);return s;}
+function range(parent,key,label,unit,description=''){
+ const [min,max]=RANGES[key];
+ const field=el('div','field'),head=el('div','field-head'),lab=el('label','',label),out=el('output');lab.htmlFor='range-'+key;head.append(lab,out);field.append(head);
+ const row=el('div','range-line'),slider=el('input'),number=el('input');slider.id='range-'+key;slider.type='range';number.type='number';number.setAttribute('aria-label',label+'（数値）');
+ for(const input of [slider,number]){input.min=min;input.max=max;input.step=1;input.addEventListener('input',()=>{if(input.value!==''&&(input===slider||input.validity.valid))change(key,Number(input.value));});input.addEventListener('change',()=>{if(input.value!=='')change(key,Number(input.value));else syncFields();});}
+ row.append(slider,number);field.append(row);if(description)field.append(el('p','hint',description));parent.append(field);fields.set(key,{slider,number,out,unit});
+}
+function select(parent,key,label,options){
+ const f=el('div','field'),lab=el('label','field-label',label),control=el('select');control.id='setting-'+key;lab.htmlFor=control.id;
+ for(const [value,text] of options) {const option=el('option','',text);option.value=value;control.append(option);}
+ control.addEventListener('change',()=>change(key,control.value));f.append(lab,control);parent.append(f);fields.set(key,{control});
+}
+function toggle(parent,key,label){
+ const lab=el('label','switch'),control=el('input');control.type='checkbox';control.id='setting-'+key;lab.append(el('span','',label),control);control.addEventListener('change',()=>change(key,control.checked));parent.append(lab);fields.set(key,{control});
+}
+const general=section('カードデザイン');
+select(general,'theme','テーマ',[['dark','ダーク'],['light','ライト']]);
+range(general,'font_size','文字サイズ','px');
+range(general,'opacity','カードの不透明度','%','背景は常に透明。カードの背景色のみを調整します。');
+select(general,'highlight','読み上げ中の強調色',[['teal','ミント'],['blue','ブルー'],['amber','アンバー'],['pink','ピンク']]);
+range(general,'max_comments','最大表示件数','件');
+range(general,'duration','表示時間','秒','0は時間制限なし');
+const widths=section('横幅と強調演出');
+select(widths,'width_mode','表示方式',[['full','全幅表示（従来）'],['expand','横幅を広げて強調']]);
+range(widths,'normal_width','通常時の幅','px');range(widths,'expanded_width','強調時の幅','px');
+select(widths,'alignment','揃え方',[['left','左'],['right','右']]);
+range(widths,'transition_ms','幅の変化時間','ms');
+range(widths,'music_emphasis_seconds','楽曲の強調時間','秒');
+range(widths,'alert_emphasis_seconds','通知の強調時間','秒');
+const media=section('楽曲・通知のOBS表示');
+toggle(media,'obs_enabled','楽曲カードを表示');toggle(media,'artwork_enabled','アルバムアートを表示');toggle(media,'display','配信イベントを表示');
+media.append(el('p','hint','通知の実受信を有効にするにはAVB本体で設定してください。認証・投稿・音声設定はコピー対象外です。'));
+const sections={width:widths,general,media};
+function selectTab(key){for(const [name,panel] of Object.entries(sections)){panel.hidden=name!==key;const b=$('tab-'+name);b.classList.toggle('active',name===key);b.setAttribute('aria-pressed',String(name===key));}}
+for(const name of Object.keys(sections))$('tab-'+name).onclick=()=>selectTab(name);
+selectTab('width');
+function syncFields(){for(const [key,item] of fields){
+ if(item.control){if(item.control.type==='checkbox')item.control.checked=settings[key];else item.control.value=settings[key];}
+ else {if(key==='expanded_width'){item.slider.min=settings.normal_width;item.number.min=settings.normal_width;}item.slider.value=settings[key];item.number.value=settings[key];item.out.textContent=settings[key]+' '+item.unit;}
+ }$('json').value=JSON.stringify(exportSettings(settings),null,2);}
+function change(key,value){
+ settings=normalized({...settings,[key]:value});syncFields();render();
+}
+function addLog(msg){history.unshift({msg,time:new Date().toLocaleTimeString('ja-JP',{hour12:false})});history=history.slice(0,30);const target=$('log');target.replaceChildren(...history.map(h=>{const li=el('li');li.append(el('time','',h.time),document.createTextNode(h.msg));return li;}));}
+function push(kind,data,created=Date.now()){const r={...data,id:'row-'+(++serial),kind,created};rows.push(r);if(rows.length>12){const removeIndex=rows.findIndex(r=>r.id!==activeId);rows.splice(removeIndex,1);}return r;}
+function newComment(){if(!running)running=true;const r=push('comment',COMMENTS[commentIndex++%COMMENTS.length]);addLog('コメント追加: '+r.name);render();}
+function sample(log=true){rows=[];activeId=null;running=true;commentIndex=0;songIndex=-1;const now=Date.now();
+ push('comment',COMMENTS[commentIndex++],now);push('comment',COMMENTS[commentIndex++],now);
+ if(settings.obs_enabled){songIndex=0;push('music',SONGS[0],now-16000);}
+ if(settings.display)push('alert',{...EVENTS.follow,test:true},now-31000);
+ const comment=push('comment',COMMENTS[commentIndex++],now);if(settings.width_mode==='expand')activeId=comment.id;
+ if(log)addLog('サンプルを読み込み');render();
+}
+function expire(now){const length=rows.length;rows=rows.filter(r=>r.id===activeId||settings.duration===0||now-r.created<settings.duration*1000);return length!==rows.length;}
+function setViewport(){
+ const stage=$('stage'), scene=$('scene'), frame=$('frame');
+ const maxW=stage.clientWidth-30,maxH=stage.clientHeight-55,scale=Math.max(.05,Math.min(1,maxW/sourceWidth,maxH/sourceHeight));
+ scene.style.width=sourceWidth+'px';scene.style.height=sourceHeight+'px';scene.style.transform='scale('+scale+')';frame.style.width=sourceWidth*scale+'px';frame.style.height=sourceHeight*scale+'px';
+ $('stage-info').textContent=sourceWidth+' × '+sourceHeight+' px  •  プレビュー '+Math.round(scale*100)+'%';
+}
+function syncCompare(){
+ const [normal,expanded]=actualWidths(settings,sourceWidth),usable=sourceWidth-16;
+ $('normal-bar').style.width=(normal/usable*100)+'%';$('expanded-bar').style.width=(expanded/usable*100)+'%';
+ $('normal-value').textContent=normal+'px';$('expanded-value').textContent=expanded+'px';$('delta').textContent='＋'+(expanded-normal)+' px';$('width-summary').textContent=normal+' → '+expanded+'px';$('delta-summary').textContent='＋'+(expanded-normal)+'px';
+ $('compare-note').textContent=settings.width_mode==='full'?'全幅表示では、カードはソース内の全幅を使用します。横幅強調モードで差を確認できます。':'指定: '+settings.normal_width+' → '+settings.expanded_width+' px ／ 実表示幅（ソースの余白16pxを除く）';
+ $('width-warning').textContent=settings.width_mode==='expand'&&sourceWidth<settings.expanded_width+16?'推奨ソース幅：'+(settings.expanded_width+16)+'px以上。現在は表示領域内に縮小されます。':'';
+}
+function drawCard(row,card,playing,emph){
+ const fresh=!card;
+ if(fresh)card=el('article','obs-card');
+ card.dataset.rowId=row.id;card.className='obs-card'+(row.kind==='music'?' obs-music':row.kind==='alert'?' obs-alert':'')+(playing?' active':'')+(emph&&row.kind!=='comment'?' emphasis':'')+(emph?' expanded':'');
+ const sig=JSON.stringify([row,playing,settings.theme,settings.artwork_enabled]);
+ if(card.dataset.signature!==sig){
+ card.dataset.signature=sig;card.replaceChildren();
+ if(row.kind==='music'){
+ const title=el('div','obs-message obs-music-title',row.title),detail=el('div','obs-music-detail',row.artist+' — '+row.album),text=el('div','obs-music-text');text.append(title,detail);
+ const body=el('div','obs-music-body');if(settings.artwork_enabled){const art=el('img','obs-music-art');art.alt='架空アルバムアート';art.src=albumArt(row.art).toDataURL('image/png');art.dataset.art=String(row.art);body.append(art);}body.append(text);card.append(el('div','obs-music-label','♪ Now Playing'),body);
+ }else if(row.kind==='alert'){card.append(el('div','obs-alert-label',(row.test?'テスト通知 · ':'')+row.label),el('div','obs-message obs-alert-name',row.name),el('div','obs-message',row.text));}
+ else {const head=el('div','obs-card-head'),name=el('span','obs-name',row.name);if(settings.theme==='dark')name.style.color=row.color;head.append(name);if(playing)head.append(el('span','obs-playing','読み上げ中'));card.append(head,el('div','obs-message',row.text));}
+ }
+ if(fresh&&emph){card.classList.remove('expanded');requestAnimationFrame(()=>requestAnimationFrame(()=>{if(card.isConnected&&(card.classList.contains('active')||card.classList.contains('emphasis')))card.classList.add('expanded');}));}
+ return card;
+}
+function fitViewport(){while(overlay.children.length>1&&overlay.scrollHeight>overlay.clientHeight+1){const nonactive=[...overlay.children].filter(c=>!c.classList.contains('active'));const removed=nonactive.find(c=>!c.classList.contains('emphasis'))||nonactive[0];if(!removed)break;removed.remove();}}
+let lastSignature='';
+function render(force=true){
+ const now=Date.now();expire(now);
+ const shown=running?visibleRows(rows,activeId,settings,now):[];
+ const signature=JSON.stringify([shown.map(r=>[r.id,emphasize(r,activeId,settings,now)]),settings,activeId,running,sourceWidth,sourceHeight]);
+ if(!force&&signature===lastSignature)return;lastSignature=signature;
+ overlay.dataset.theme=settings.theme;overlay.dataset.highlight=settings.highlight;overlay.dataset.widthMode=settings.width_mode;overlay.dataset.alignment=settings.alignment;
+ const alpha=settings.opacity/100;
+ const css={'--obs-font':settings.font_size+'px','--obs-alpha':alpha,'--obs-active-alpha':alpha===0?0:Math.min(1,alpha+.07),'--obs-normal-width':settings.normal_width+'px','--obs-expanded-width':settings.expanded_width+'px','--obs-width-transition':settings.transition_ms+'ms'};
+ for(const [key,v] of Object.entries(css))overlay.style.setProperty(key,String(v));
+ const existing=new Map([...overlay.children].map(c=>[c.dataset.rowId,c]));
+ const wanted=shown.map(r=>drawCard(r,existing.get(r.id),r.id===activeId,emphasize(r,activeId,settings,now)));
+ const keep=new Set(wanted);for(const old of [...overlay.children])if(!keep.has(old))old.remove();
+ wanted.forEach((card,i)=>{if(overlay.children[i]!==card)overlay.insertBefore(card,overlay.children[i]||null);});
+ const target=$('comment-select'),previous=target.value,comments=rows.filter(r=>r.kind==='comment');
+ target.replaceChildren(...comments.map(r=>{const opt=el('option','',r.name+' — '+r.text.slice(0,22));opt.value=r.id;return opt;}));
+ if(comments.some(r=>r.id===previous))target.value=previous;else target.value=activeId||comments.at(-1)?.id||'';
+ target.disabled=!running||!comments.length;$('speak').disabled=!running||!comments.length;$('end').disabled=!activeId;
+ $('preview-state').textContent=!running?'停止中':activeId?'読み上げ中':'待機中';$('preview-state').classList.toggle('active',!!activeId);
+ $('current-song').textContent=songIndex<0?'選曲待ち':SONGS[songIndex].title+' — '+SONGS[songIndex].artist;
+ $('song-hint').textContent=settings.obs_enabled?'楽曲強調 '+settings.music_emphasis_seconds+'秒、終了後は通常幅。':'楽曲表示が無効です。設定で有効にしてください。';
+ $('event-hint').textContent=settings.display?'通知強調 '+settings.alert_emphasis_seconds+'秒、終了後は通常幅。':'イベント表示が無効です。';
+ $('next-song').disabled=!running||!settings.obs_enabled;$('trigger-event').disabled=!running||!settings.display;
+ $('stop').disabled=!running;$('clear').disabled=!rows.length;syncCompare();fitViewport();
+}
+$('background').addEventListener('change',()=>{const v=$('background').value;$('scene').className='scene '+(v==='scene'?'scene-color':v);});
+for(const [id,min,max,key] of [['source-width',150,1920,'w'],['source-height',240,1080,'h']]){const input=$(id);input.addEventListener('input',()=>{if(!input.value)return;const v=Math.min(max,Math.max(min,Math.round(Number(input.value))));if(key==='w')sourceWidth=v;else sourceHeight=v;setViewport();render();});input.addEventListener('change',()=>input.value=key==='w'?sourceWidth:sourceHeight);}
+$('add-comment').onclick=newComment;
+$('speak').onclick=()=>{if(!$('comment-select').value)return;activeId=$('comment-select').value;addLog('読み上げ開始: '+rows.find(r=>r.id===activeId)?.name);render();};
+$('end').onclick=()=>{if(!activeId)return;activeId=null;addLog('読み上げ終了');render();};
+$('next-song').onclick=()=>{songIndex=(songIndex+1)%SONGS.length;push('music',SONGS[songIndex]);addLog('曲切替: '+SONGS[songIndex].title);render();};
+$('trigger-event').onclick=()=>{const info=EVENTS[$('event-type').value];push('alert',{...info,test:true});addLog('テスト通知: '+info.label);render();};
+$('clear').onclick=()=>{rows=[];activeId=null;addLog('表示を消去');render();};
+$('stop').onclick=()=>{running=false;rows=[];activeId=null;addLog('停止・表示を消去');render();};
+$('reload-sample').onclick=()=>sample();
+$('demo').onclick=()=>{settings=normalized(DEMO);syncFields();sample();addLog('デモプリセットを適用');};
+$('defaults').onclick=()=>{settings=normalized(DEFAULTS);syncFields();sample();addLog('AVB初期値を適用');};
+$('show-json').onclick=()=>{const textarea=$('json');textarea.hidden=!textarea.hidden;$('show-json').textContent=textarea.hidden?'JSONを表示':'JSONを閉じる';};
+async function copySettings(){const value=JSON.stringify(exportSettings(settings),null,2);try{await navigator.clipboard.writeText(value);$('copy-message').textContent='設定JSONをコピーしました。';}catch{const t=$('json');t.hidden=false;t.value=value;t.focus();t.select();$('show-json').textContent='JSONを閉じる';$('copy-message').textContent=document.execCommand('copy')?'設定JSONをコピーしました。':'選択されたJSONを手動でコピーしてください。';}const quick=$('quick-copy');quick.textContent=$('copy-message').textContent.includes('コピーしました')?'コピーしました':'JSONを表示しました';setTimeout(()=>quick.textContent='設定値をコピー',2200);}
+$('copy').onclick=copySettings;$('quick-copy').onclick=copySettings;
+overlay.addEventListener('transitionend',e=>{if(e.propertyName==='width')fitViewport();});
+new ResizeObserver(()=>{setViewport();render();}).observe($('stage'));
+syncFields();setViewport();sample(false);addLog('デモプリセットを読み込み');
+setInterval(()=>render(false),150);
+$('save-current').onclick=()=>exportPNG('current');
+$('save-compare').onclick=()=>exportPNG('comparison');
+$('download-html').onclick=()=>{
+ // Use the clean embedded source captured before app initialization, not the
+ // live DOM (which contains generated controls and current dummy state).
+ saveBlob(new Blob([standaloneSource],{type:'text/html;charset=utf-8'}),'avb-obs-overlay-simulator.html');
+};
+
+</script></body></html>
